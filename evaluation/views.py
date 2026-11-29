@@ -3,6 +3,7 @@ from django.db.models import Avg
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 
+from django.db import transaction
 from django.conf import settings
 from .models import EvaluationPeriod, Evaluation
 from .forms import EvaluationPeriodForm
@@ -328,72 +329,87 @@ def evaluate_teacher_page(request, teacher_id, pk):
     })
 
 
+import logging
+from django.core.files.storage import default_storage
+
+logger = logging.getLogger(__name__)
+
 @login_required
 @no_cache
 @admin_required
 def qr_list(request):
 
-    # Generate QR
     if request.method == 'POST':
 
         instructor_id = request.POST.get('instructor')
-    
+
         instructor = get_object_or_404(
             User,
             id=instructor_id,
             role='instructor'
         )
 
-        # prevent duplicate QR per instructor
-        existing_qr = QRCode.objects.filter(
-            instructor=instructor
-        ).first()
+        # Build the evaluation URL using the configured website URL.
+        evaluation_url = (
+            f"{settings.SITE_URL}/evaluation/qr/"
+            f"?teacher={instructor.pk}"
+        )
 
-        if existing_qr:
-            messages.warning(
-                request,
-                "This instructor already has a permanent QR code."
-            )
-            return redirect('qr_list')
-
-        # permanent QR URL
-        evaluation_url = (f"{settings.SITE_URL}/evaluation/qr/?teacher={instructor.id}")   
-
-        # generate QR image
+        # Generate the QR image in memory.
         qr = qrcode.make(evaluation_url)
 
         buffer = BytesIO()
         qr.save(buffer, format='PNG')
         buffer.seek(0)
 
-        # create QR record
-        qr_code = QRCode.objects.create(
-            instructor=instructor
-        )
+        file_name = f'qr_instructor_{instructor.pk}.png'
 
-        file_name = f'qr_instructor_{instructor.id}.png'
+        try:
+            with transaction.atomic():
 
-        qr_code.qr_image.save(
-            file_name,
-            File(buffer),
-            save=True
-        )
+                # Reuse the existing record if one exists.
+                qr_code, created = QRCode.objects.get_or_create(
+                    instructor=instructor
+                )
 
-        messages.success(
-            request,
-            "Permanent QR Code generated successfully."
-        )
+                # Replace the old image without deleting the database record.
+                qr_code.qr_image.save(
+                    file_name,
+                    File(buffer),
+                    save=True
+                )
+
+            if created:
+                messages.success(
+                    request,
+                    "Permanent QR Code generated successfully."
+                )
+            else:
+                messages.success(
+                    request,
+                    "Instructor QR Code regenerated successfully."
+                )
+
+        except Exception:
+            messages.error(
+                request,
+                "QR Code generation failed. Please try again."
+            )
 
         return redirect('qr_list')
 
-    
-    # LIST QR CODES
     qr_codes = QRCode.objects.all().order_by('-updated_at')
+    
+    logger.warning("STORAGE IN USE: %s", default_storage.__class__)
+    first = QRCode.objects.first()
+    if first:
+        logger.warning("FIRST QR URL: %s", first.qr_image.url)
 
     return render(request, 'evaluation/qr_list.html', {
         'qr_codes': qr_codes,
         'instructors': User.objects.filter(role='instructor'),
     })
+
 
 @login_required
 @no_cache

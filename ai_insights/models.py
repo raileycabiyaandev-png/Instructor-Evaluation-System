@@ -1,8 +1,4 @@
 # ai_insights/models.py
-#
-# Only the AI RESULTS are stored here. Student ratings stay in
-# evaluation.Evaluation. These tables never change any rating.
-
 from django.conf import settings
 from django.db import models
 from django.utils import timezone

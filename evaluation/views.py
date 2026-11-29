@@ -2,6 +2,8 @@ from django.shortcuts import render
 from django.db.models import Avg
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
+
+from django.conf import settings
 from .models import EvaluationPeriod, Evaluation
 from .forms import EvaluationPeriodForm
 from django.http import HttpResponse
@@ -355,12 +357,7 @@ def qr_list(request):
             return redirect('qr_list')
 
         # permanent QR URL
-        base_url = "http://127.0.0.1:8000"
-
-        evaluation_url = (
-            f"{base_url}/evaluation/qr/"
-            f"?teacher={instructor.id}"
-        )
+        evaluation_url = (f"{settings.SITE_URL}/evaluation/qr/?teacher={instructor.id}")   
 
         # generate QR image
         qr = qrcode.make(evaluation_url)

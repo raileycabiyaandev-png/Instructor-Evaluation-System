@@ -146,7 +146,7 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': os.environ.get('by2wmomk'),
+    'CLOUDINARY_CLOUD_NAME': os.environ.get('by2wmomk'),
     'API_KEY': os.environ.get('649798346262718'),
     'API_SECRET': os.environ.get('oBFMGarLbvBFQTTOkyNClpU3R7U'),
 }

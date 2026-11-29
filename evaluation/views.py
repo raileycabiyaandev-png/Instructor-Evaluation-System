@@ -393,13 +393,13 @@ def qr_list(request):
         except Exception:
             messages.error(
                 request,
-                "QR Code generation failed. Please try again."
+                "QR Code generation failed. Please try again later."
             )
 
         return redirect('qr_list')
 
     qr_codes = QRCode.objects.all().order_by('-updated_at')
-    
+
     logger.warning("STORAGE IN USE: %s", default_storage.__class__)
     first = QRCode.objects.first()
     if first:

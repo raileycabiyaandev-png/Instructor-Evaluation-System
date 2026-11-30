@@ -1,4 +1,4 @@
-<!-- users/create_student -->
+<!-- users/create_student.html -->
 {% extends 'base.html' %}
 {% load static %}
 
@@ -11,15 +11,17 @@
 <link rel="stylesheet" href="{% static 'users/css/directory.css' %}?v=20261121-directory-2">
 <link rel="stylesheet" href="{% static 'users/css/update_dialog.css' %}?v=20261121-update-1">
 <link rel="stylesheet" href="{% static 'users/css/directory_ui.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'users/css/password_toggle.css' %}?v=1">
 {% endblock %}
 
 {% block page_title %}Students{% endblock %}
+
 
 {% block content %}
 
 <div class="page-container user-page" data-directory data-noun="student">
 
-    <!-- PAGE HEADER -->
+    <!-- ═══════════ PAGE HEADER ═══════════ -->
     <div class="page-header">
 
         <div class="page-heading">
@@ -33,22 +35,24 @@
 
     </div>
 
-    <!-- MESSAGES -->
+
+    <!-- ═══════════ MESSAGES ═══════════ -->
     {% if messages %}
         {% for message in messages %}
-            <div class="alert {{ message.tags }}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}" data-alert>
-                <i class="bi {% if 'error' in message.tags %}bi-exclamation-circle-fill{% else %}bi-check-circle-fill{% endif %}" aria-hidden="true"></i>
-                <span>{{ message }}</span>
-            </div>
+        <div class="alert {{ message.tags }}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}" data-alert>
+            <i class="bi {% if 'error' in message.tags %}bi-exclamation-circle-fill{% else %}bi-check-circle-fill{% endif %}" aria-hidden="true"></i>
+            <span>{{ message }}</span>
+        </div>
         {% endfor %}
     {% endif %}
 
-    <!-- DIRECTORY PANEL -->
+
+    <!-- ═══════════ DIRECTORY PANEL ═══════════ -->
     <div class="dir-list">
 
         <div class="list-toolbar">
 
-            <!-- ROW 1: status tabs + count -->
+            <!-- Row 1: status tabs + count -->
             <div class="toolbar-row">
 
                 <div class="segmented" role="group" aria-label="Filter by account status">
@@ -69,7 +73,7 @@
 
             </div>
 
-            <!-- ROW 2: search + filters -->
+            <!-- Row 2: search + filters -->
             <div class="card-header-area">
 
                 <label class="list-search">
@@ -77,7 +81,7 @@
                     <span class="visually-hidden">Search students</span>
                     <input type="search"
                            class="search-input"
-                           placeholder="Search by name, email, program or section…  ( / )"
+                           placeholder="Search by name, email, program or section"
                            autocomplete="off"
                            spellcheck="false"
                            data-search-input>
@@ -113,7 +117,7 @@
 
             </div>
 
-            <!-- ROW 3: active filter chips (only when a filter is on) -->
+            <!-- Row 3: active filter chips (shown only when a filter is on) -->
             <div class="active-filters" data-chips hidden>
                 <span class="chips-label">Filtered by</span>
                 <span class="chip-list" data-chip-list></span>
@@ -125,7 +129,8 @@
 
         </div>
 
-        <!-- TABLE -->
+
+        <!-- ═══════════ TABLE ═══════════ -->
         <div class="table-wrapper" data-table>
             <table class="custom-table" id="studentTable">
 
@@ -148,141 +153,132 @@
                 </thead>
 
                 <tbody>
+                {% for student in students %}
+                    <tr data-row
+                        data-active="{% if student.is_active %}true{% else %}false{% endif %}"
+                        data-search="{{ student.first_name }} {{ student.middle_name|default:'' }} {{ student.last_name }} {{ student.email }} {{ student.get_program_display }} {{ student.section.name|default:'' }}"
+                        data-name="{{ student.last_name }} {{ student.first_name }}"
+                        data-program="{{ student.get_program_display }}"
+                        data-section="{{ student.section.name|default:'' }}"
+                        data-status="{% if student.is_active %}Active{% else %}Inactive{% endif %}">
 
-    {% for student in students %}
-    <tr data-row
-        data-active="{% if student.is_active %}true{% else %}false{% endif %}"
-        data-search="{{ student.first_name }} {{ student.middle_name|default:'' }} {{ student.last_name }} {{ student.email }} {{ student.get_program_display }} {{ student.section.name|default:'' }}"
-        data-name="{{ student.last_name }} {{ student.first_name }}"
-        data-program="{{ student.get_program_display }}"
-        data-section="{{ student.section.name|default:'' }}"
-        data-status="{% if student.is_active %}Active{% else %}Inactive{% endif %}">
+                        <!-- Student -->
+                        <td class="cell-main" data-label="Student">
+                            <div class="user-info">
 
-        <td class="cell-main" data-label="Student">
-            <div class="user-info">
+                                <div class="user-avatar">
+                                    {{ student.first_name|slice:":1" }}{{ student.last_name|slice:":1" }}
+                                </div>
 
-                <div class="user-avatar">
-                    {{ student.first_name|slice:":1" }}{{ student.last_name|slice:":1" }}
-                </div>
+                                <div class="user-details">
+                                    <div class="user-name hl">{{ student.first_name }} {{ student.middle_name|default:'' }} {{ student.last_name }}</div>
+                                    <div class="user-subtext hl">{{ student.email }}</div>
+                                </div>
 
-                <div class="user-details">
+                            </div>
+                        </td>
 
-                    <div class="user-name hl">{{ student.first_name }} {{ student.middle_name|default:'' }} {{ student.last_name }}</div>
+                        <!-- Program -->
+                        <td data-label="Program">
+                            <span class="department-badge hl">{{ student.get_program_display }}</span>
+                        </td>
 
-                    <div class="user-subtext hl">{{ student.email }}</div>
+                        <!-- Section -->
+                        <td data-label="Section">
+                            {% if student.section %}
+                                <span class="hl">{{ student.section.name }}</span>
+                            {% else %}
+                                <span class="muted">No section</span>
+                            {% endif %}
+                        </td>
 
-                </div>
+                        <!-- Status -->
+                        <td data-label="Status">
+                            {% if student.is_active %}
+                                <span class="status-badge active">Active</span>
+                            {% else %}
+                                <span class="status-badge inactive">Inactive</span>
+                            {% endif %}
+                        </td>
 
-            </div>
-        </td>
+                        <!-- Actions -->
+                        <td class="actions-column" data-label="Actions">
 
-        <td data-label="Program">
-            <span class="department-badge hl">{{ student.get_program_display }}</span>
-        </td>
+                            <div class="action-group">
 
-        <td data-label="Section">
-            {% if student.section %}
-                <span class="hl">{{ student.section.name }}</span>
-            {% else %}
-                <span class="muted">No section</span>
-            {% endif %}
-        </td>
+                                <a href="{% url 'update_student' student.id %}"
+                                   class="btn-action btn-edit"
+                                   data-edit-link>
+                                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                                    Edit
+                                </a>
 
-        <td data-label="Status">
-            {% if student.is_active %}
-                <span class="status-badge active">Active</span>
-            {% else %}
-                <span class="status-badge inactive">Inactive</span>
-            {% endif %}
-        </td>
+                                {% if student.is_active %}
+                                <form action="{% url 'deactivate_student' student.id %}"
+                                      method="POST"
+                                      class="status-form">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            class="btn-action btn-deactivate"
+                                            data-confirm
+                                            data-confirm-tone="warn"
+                                            data-confirm-title="Deactivate this student?"
+                                            data-confirm-text="will no longer be able to sign in. You can activate the account again later."
+                                            data-confirm-yes="Yes, deactivate"
+                                            onclick="return confirm('Deactivate this student?');">
+                                        <i class="bi bi-pause-circle" aria-hidden="true"></i>
+                                        Deactivate
+                                    </button>
+                                </form>
+                                {% else %}
+                                <form action="{% url 'activate_student' student.id %}"
+                                      method="POST"
+                                      class="status-form">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            class="btn-action btn-activate"
+                                            data-confirm
+                                            data-confirm-tone="ok"
+                                            data-confirm-title="Activate this student?"
+                                            data-confirm-text="will be able to sign in again."
+                                            data-confirm-yes="Yes, activate"
+                                            onclick="return confirm('Activate this student?');">
+                                        <i class="bi bi-check-circle" aria-hidden="true"></i>
+                                        Activate
+                                    </button>
+                                </form>
+                                {% endif %}
 
-        <td class="actions-column" data-label="Actions">
+                                <form action="{% url 'delete_student' student.id %}"
+                                      method="POST"
+                                      class="delete-form">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            class="btn-action btn-delete"
+                                            data-confirm
+                                            data-confirm-tone="danger"
+                                            data-confirm-title="Delete this student?"
+                                            data-confirm-text="will be deleted. This cannot be undone."
+                                            data-confirm-yes="Yes, delete"
+                                            onclick="return confirm('Delete this student?');">
+                                        <i class="bi bi-trash3" aria-hidden="true"></i>
+                                        Delete
+                                    </button>
+                                </form>
 
-            <div class="action-group">
+                            </div>
 
-                <a href="{% url 'update_student' student.id %}"
-                   class="btn-action btn-edit"
-                   data-edit-link>
+                        </td>
 
-                    <i class="bi bi-pencil-square" aria-hidden="true"></i>
-                    Edit
-                </a>
-
-                {% if student.is_active %}
-                <form action="{% url 'deactivate_student' student.id %}"
-                      method="POST"
-                      class="status-form">
-
-                    {% csrf_token %}
-
-                    <button type="submit"
-                            class="btn-action btn-deactivate"
-                            data-confirm
-                            data-confirm-tone="warn"
-                            data-confirm-title="Deactivate this student?"
-                            data-confirm-text="will no longer be able to sign in. You can activate the account again later."
-                            data-confirm-yes="Yes, deactivate"
-                            onclick="return confirm('Deactivate this student?');">
-
-                        <i class="bi bi-pause-circle" aria-hidden="true"></i>
-                        Deactivate
-                    </button>
-                </form>
-                {% else %}
-                <form action="{% url 'activate_student' student.id %}"
-                      method="POST"
-                      class="status-form">
-
-                    {% csrf_token %}
-
-                    <button type="submit"
-                            class="btn-action btn-activate"
-                            data-confirm
-                            data-confirm-tone="ok"
-                            data-confirm-title="Activate this student?"
-                            data-confirm-text="will be able to sign in again."
-                            data-confirm-yes="Yes, activate"
-                            onclick="return confirm('Activate this student?');">
-
-                        <i class="bi bi-check-circle" aria-hidden="true"></i>
-                        Activate
-                    </button>
-                </form>
-                {% endif %}
-
-                <form action="{% url 'delete_student' student.id %}"
-                      method="POST"
-                      class="delete-form">
-
-                    {% csrf_token %}
-
-                    <button type="submit"
-                            class="btn-action btn-delete"
-                            data-confirm
-                            data-confirm-tone="danger"
-                            data-confirm-title="Delete this student?"
-                            data-confirm-text="will be deleted. This cannot be undone."
-                            data-confirm-yes="Yes, delete"
-                            onclick="return confirm('Delete this student?');">
-
-                        <i class="bi bi-trash3" aria-hidden="true"></i>
-                        Delete
-                    </button>
-
-                </form>
-
-            </div>
-
-        </td>
-
-    </tr>
-    {% endfor %}
-
+                    </tr>
+                {% endfor %}
                 </tbody>
+
             </table>
         </div>
 
-        <!-- EMPTY: no records at all -->
+
+        <!-- Empty: no records at all -->
         {% if not students %}
         <div class="empty-state">
             <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
@@ -291,7 +287,7 @@
         </div>
         {% endif %}
 
-        <!-- EMPTY: nothing matches the search / filters -->
+        <!-- Empty: nothing matches the search / filters -->
         <div class="empty-state" data-empty-match hidden>
             <i class="bi bi-search" aria-hidden="true"></i>
             <h3>No students match</h3>
@@ -299,7 +295,8 @@
             <button type="button" class="btn-secondary" data-clear>Clear search &amp; filters</button>
         </div>
 
-        <!-- PAGINATION -->
+
+        <!-- ═══════════ PAGINATION ═══════════ -->
         <div class="list-footer" data-footer hidden>
 
             <div class="footer-left">
@@ -330,10 +327,10 @@
 
 </div>
 
-<!-- ======================================================
-     ADD MODAL
-====================================================== -->
 
+<!-- ═══════════════════════════════════════════════
+     ADD MODAL
+═══════════════════════════════════════════════ -->
 <div id="studentModal"
      class="modal user-modal"
      role="dialog"
@@ -446,10 +443,10 @@
 
 </div>
 
-<!-- ======================================================
-     EDIT MODAL (filled on demand from the update page)
-====================================================== -->
 
+<!-- ═══════════════════════════════════════════════
+     EDIT MODAL (filled on demand from the update page)
+═══════════════════════════════════════════════ -->
 <div class="modal user-modal"
      role="dialog"
      aria-modal="true"
@@ -461,10 +458,10 @@
 
 </div>
 
-<!-- ======================================================
-     CONFIRM WINDOW ("are you sure?")
-====================================================== -->
 
+<!-- ═══════════════════════════════════════════════
+     CONFIRM WINDOW ("are you sure?")
+═══════════════════════════════════════════════ -->
 <div class="modal user-modal"
      role="alertdialog"
      aria-modal="true"
@@ -488,7 +485,12 @@
     </div>
 </div>
 
+
+<!-- ═══════════════════════════════════════════════
+     SCRIPTS
+═══════════════════════════════════════════════ -->
 <script src="{% static 'users/js/directory.js' %}?v=20261121-directory-3"></script>
+<script src="{% static 'users/js/password_toggle.js' %}?v=1"></script>
 
 <script>
 /* "Are you sure?" window for Deactivate / Activate / Delete.

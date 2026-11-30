@@ -5,6 +5,8 @@ from django.contrib.auth.decorators import login_required
 
 from django.db import transaction
 from django.conf import settings
+
+from evaluation.test_monitoring import period
 from .models import EvaluationPeriod, Evaluation
 from .forms import EvaluationPeriodForm
 from django.http import HttpResponse
@@ -108,6 +110,45 @@ def student_notice(request, kind, **extra):
     return render(request, 'evaluation/student_notice.html', context)
 
 
+def start_if_current(period):
+    """
+    Turn a period ON if today is inside its dates (not future, not finished).
+    Returns True if it was started.
+    """
+    today = timezone.localdate()
+
+    if period.start_date <= today < period.end_date:
+        set_active_period(period)   # your function: only one active period
+        return True
+
+    return False
+
+
+def auto_start_current_period():
+    """
+    If no period is active right now, start the one whose dates include today.
+    """
+    today = timezone.localdate()
+
+    already_active = EvaluationPeriod.objects.filter(
+        is_active=True,
+        end_date__gt=today
+    ).exists()
+
+    if already_active:
+        return None
+
+    period = EvaluationPeriod.objects.filter(
+        start_date__lte=today,
+        end_date__gt=today
+    ).order_by('-start_date').first()
+
+    if period:
+        set_active_period(period)
+
+    return period
+
+
 @login_required
 @no_cache
 @admin_required
@@ -116,7 +157,7 @@ def manage_evaluations(request):
     # AUTO CLOSE EXPIRED PERIODS
     auto_close_expired_periods()
 
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     # FORCE EXPIRED ACTIVE PERIODS TO CLOSE
     EvaluationPeriod.objects.filter(
@@ -124,13 +165,8 @@ def manage_evaluations(request):
         is_active=True
     ).update(is_active=False)
 
-    # SHOW ONLY:
-    # - ACTIVE
-    # - DRAFT
-    # HIDE CLOSED
-    periods = EvaluationPeriod.objects.filter(
-        end_date__gt=today
-    ).order_by('-start_date')
+    # AUTO START THE PERIOD WHOSE DATES ARE "NOW"
+    auto_start_current_period()
 
     if request.method == 'POST':
 
@@ -143,11 +179,20 @@ def manage_evaluations(request):
             # ONLY ONE ACTIVE PERIOD
             if period.is_active:
                 set_active_period(period)
+                started = True
+            else:
+                started = start_if_current(period)
 
-            messages.success(
-                request,
-                "Evaluation period created successfully."
-            )
+            if started:
+                messages.success(
+                    request,
+                    "Evaluation period created and started automatically."
+                )
+            else:
+                messages.success(
+                    request,
+                    "Evaluation period created successfully."
+                )
 
             return redirect('manage_evaluations')
 
@@ -158,6 +203,11 @@ def manage_evaluations(request):
 
     else:
         form = EvaluationPeriodForm()
+
+    # SHOW ONLY ACTIVE AND DRAFT (HIDE CLOSED)
+    periods = EvaluationPeriod.objects.filter(
+        end_date__gt=today
+    ).order_by('-start_date')
 
     return render(request, 'evaluation/manage_evaluations.html', {
         'form': form,
@@ -208,7 +258,11 @@ def update_evaluation(request, pk):
             updated = form.save()
 
             if updated.is_active:
+                # Admin switched it on: make it the only active period
                 set_active_period(updated)
+            else:
+                # Draft: start it automatically if today is inside its dates
+                start_if_current(updated)
 
             messages.success(request, "Evaluation updated successfully.")
             return redirect('manage_evaluations')

@@ -2,7 +2,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Manage Evaluation | AI Teacher Evaluation System{% endblock %}
+{% block title %}Manage Evaluation Periods | AI Teacher Evaluation System{% endblock %}
 
 {% block extra_css %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="{% static 'evaluation/css/manage_evaluations.css' %}?v=3">
 {% endblock %}
 
-{% block page_title %}Manage Evaluation{% endblock %}
+{% block page_title %}Manage Evaluation Periods{% endblock %}
 
 
 {% block content %}
@@ -28,13 +28,13 @@
     {% endfor %}
     {% endif %}
 
-    <!-- Page title + main action -->
+    <!-- Page intro + main action -->
     <div class="page-intro page-intro-row">
         <div>
-            <p>Create a period, set its dates and switch it on when students may evaluate.</p>
+            <p>Create evaluation periods, set their schedules, and activate them when students may submit evaluations.</p>
         </div>
         <button type="button" class="btn btn-primary" id="openCreate">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i> Create evaluation period
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> New Evaluation Period
         </button>
     </div>
 
@@ -46,8 +46,8 @@
             <div class="card-title">
                 <span class="card-icon"><i class="bi bi-calendar2-check" aria-hidden="true"></i></span>
                 <div>
-                    <h3 id="listTitle">Evaluation period</h3>
-                    <p class="card-sub">All periods, with their dates and status.</p>
+                    <h3 id="listTitle">Evaluation Periods</h3>
+                    <p class="card-sub">All evaluation periods with their schedules and status.</p>
                 </div>
             </div>
         </div>
@@ -57,7 +57,7 @@
                 <thead>
                     <tr>
                         <th scope="col">Period</th>
-                        <th scope="col">Dates</th>
+                        <th scope="col">Schedule</th>
                         <th scope="col">Status</th>
                         <th scope="col" class="actions-col">Actions</th>
                     </tr>
@@ -105,13 +105,14 @@
                                     </button>
                                 </form>
 
-                                <form action="{% url 'toggle_active' p.id %}" method="POST" class="toggle-form">
+                                <form action="{% url 'toggle_active' p.id %}" method="POST" class="toggle-form"
+                                      data-name="{{ p.school_year }}, {{ p.get_semester_display }}, {{ p.get_term_display }}">
                                     {% csrf_token %}
                                     <label class="switch">
-                                        <input type="checkbox" onchange="this.form.submit()" {% if p.is_active %}checked{% endif %}
-                                               aria-label="Switch {{ p.school_year }} {{ p.get_semester_display }} {{ p.get_term_display }} on or off">
+                                        <input type="checkbox" class="js-toggle" {% if p.is_active %}checked{% endif %}
+                                               aria-label="Activate or deactivate {{ p.school_year }} {{ p.get_semester_display }} {{ p.get_term_display }}">
                                         <span class="switch-track" aria-hidden="true"></span>
-                                        <span class="switch-label">{% if p.is_active %}Start{% else %}Stop{% endif %}</span>
+                                        <span class="switch-label">{% if p.is_active %}Enabled{% else %}Disabled{% endif %}</span>
                                     </label>
                                 </form>
                             </div>
@@ -125,7 +126,7 @@
         <!-- Nothing to show -->
         <div class="empty" id="evalEmpty" {% if periods %}hidden{% endif %}>
             <i class="bi bi-calendar-x" aria-hidden="true"></i>
-            <h3>{% if periods %}No period found{% else %}No evaluation period yet{% endif %}</h3>
+            <h3>{% if periods %}No matching periods found{% else %}No evaluation periods yet{% endif %}</h3>
         </div>
 
         <!-- Pages -->
@@ -151,8 +152,8 @@
 
         <div class="eval-modal__header">
             <div>
-                <h3 id="createTitle">Create evaluation period</h3>
-                <p>Set up a new school evaluation schedule.</p>
+                <h3 id="createTitle">New Evaluation Period</h3>
+                <p>Define the academic term and the dates students may submit evaluations.</p>
             </div>
             <button type="button" class="close" id="closeCreate" aria-label="Close">&times;</button>
         </div>
@@ -168,7 +169,7 @@
                 <div class="form-grid">
 
                     <div class="form-field full-width">
-                        <label for="{{ form.school_year.id_for_label }}">School year</label>
+                        <label for="{{ form.school_year.id_for_label }}">School Year</label>
                         {{ form.school_year }}
                         <span class="error">{{ form.school_year.errors }}</span>
                     </div>
@@ -186,24 +187,23 @@
                     </div>
 
                     <div class="form-field">
-                        <label for="{{ form.start_date.id_for_label }}">Start date</label>
+                        <label for="{{ form.start_date.id_for_label }}">Start Date</label>
                         {{ form.start_date }}
                         <span class="error">{{ form.start_date.errors }}</span>
                     </div>
 
                     <div class="form-field">
-                        <label for="{{ form.end_date.id_for_label }}">End date</label>
+                        <label for="{{ form.end_date.id_for_label }}">End Date</label>
                         {{ form.end_date }}
                         <span class="error">{{ form.end_date.errors }}</span>
                     </div>
-
 
                 </div>
             </div>
 
             <div class="eval-modal__footer">
                 <button type="button" class="btn btn-ghost" id="cancelCreate">Cancel</button>
-                <button type="submit" class="btn btn-primary" id="submitBtn"><i class="bi bi-check2-circle" aria-hidden="true"></i> Create </button>
+                <button type="submit" class="btn btn-primary" id="submitBtn"><i class="bi bi-check2-circle" aria-hidden="true"></i> Create Period</button>
             </div>
         </form>
 
@@ -212,20 +212,21 @@
 
 
 <!-- ═══════════════════════════════════════════════
-     DELETE WINDOW  ("are you sure?")
+     CONFIRMATION WINDOW (used for create, delete,
+     activate and deactivate)
 ═══════════════════════════════════════════════ -->
 <div id="confirmModal" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
     <div class="modal-content confirm-box">
         <div class="confirm-body">
             <span class="confirm-icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></span>
             <div>
-                <h3 id="confirmTitle">Delete this evaluation period?</h3>
-                <p id="confirmText">You are about to delete <strong id="confirmName"></strong>. This cannot be undone.</p>
+                <h3 id="confirmTitle">Confirm Action</h3>
+                <p id="confirmText"></p>
             </div>
         </div>
         <div class="eval-modal__footer">
             <button type="button" class="btn btn-ghost" id="confirmCancel">Cancel</button>
-            <button type="button" class="btn btn-danger" id="confirmYes"><i class="bi bi-trash" aria-hidden="true"></i> Yes, delete</button>
+            <button type="button" class="btn btn-primary" id="confirmYes">Confirm</button>
         </div>
     </div>
 </div>
@@ -235,23 +236,84 @@
 {% block extra_js %}
 <script src="{% static 'users/js/admin_common.js' %}"></script>
 <script>
-/* ── Open and close the windows ── */
+/* ── Windows: open, close and ask "are you sure?" ── */
 (function () {
     var createModal  = document.getElementById('evaluationModal');
+    var createForm   = document.getElementById('evaluationForm');
+    var submitBtn    = document.getElementById('submitBtn');
     var confirmModal = document.getElementById('confirmModal');
-    var lastFocus    = null;
+    var confirmTitle = document.getElementById('confirmTitle');
+    var confirmText  = document.getElementById('confirmText');
+    var confirmYes   = document.getElementById('confirmYes');
+
+    var pendingForm   = null;   // the form that will be sent if the admin says yes
+    var pendingAction = null;   // 'create' | 'delete' | 'activate' | 'deactivate'
+
+    /* What each confirmation says. Text is built safely (no HTML from user data). */
+    var ACTIONS = {
+        create: {
+            title: 'Create Evaluation Period',
+            before: 'Are you sure you want to create the evaluation period ',
+            after: '? If today falls within its dates, it will start automatically.',
+            button: '<i class="bi bi-check2-circle" aria-hidden="true"></i> Create Period',
+            danger: false
+        },
+        delete: {
+            title: 'Delete Evaluation Period',
+            before: 'Are you sure you want to delete ',
+            after: '? This action cannot be undone.',
+            button: '<i class="bi bi-trash" aria-hidden="true"></i> Delete Period',
+            danger: true
+        },
+        activate: {
+            title: 'Activate Evaluation Period',
+            before: 'Are you sure you want to activate ',
+            after: '? Students will be able to submit evaluations, and any other active period will be deactivated.',
+            button: '<i class="bi bi-play-circle" aria-hidden="true"></i> Activate',
+            danger: false
+        },
+        deactivate: {
+            title: 'Deactivate Evaluation Period',
+            before: 'Are you sure you want to deactivate ',
+            after: '? Students will no longer be able to submit evaluations for this period.',
+            button: '<i class="bi bi-stop-circle" aria-hidden="true"></i> Deactivate',
+            danger: false
+        }
+    };
 
     function openModal(modal, focusEl) {
-        lastFocus = document.activeElement;
+        modal._returnFocus = document.activeElement;
         modal.classList.add('show');
         if (focusEl) focusEl.focus();
     }
     function closeModal(modal) {
         modal.classList.remove('show');
-        if (lastFocus) lastFocus.focus();
+        if (modal === confirmModal) { pendingForm = null; pendingAction = null; }
+        if (modal._returnFocus && modal._returnFocus.focus) modal._returnFocus.focus();
     }
 
-    /* Create window */
+    /* Show the confirmation window for one action */
+    function askConfirm(action, name, form) {
+        var cfg = ACTIONS[action];
+        pendingForm   = form;
+        pendingAction = action;
+
+        confirmTitle.textContent = cfg.title;
+
+        confirmText.textContent = '';
+        confirmText.appendChild(document.createTextNode(cfg.before));
+        var strong = document.createElement('strong');
+        strong.textContent = name;
+        confirmText.appendChild(strong);
+        confirmText.appendChild(document.createTextNode(cfg.after));
+
+        confirmYes.className = 'btn ' + (cfg.danger ? 'btn-danger' : 'btn-primary');
+        confirmYes.innerHTML = cfg.button;   // fixed text and icon written above, not user data
+
+        openModal(confirmModal, document.getElementById('confirmCancel'));
+    }
+
+    /* ── Create window ── */
     document.getElementById('openCreate').addEventListener('click', function () {
         openModal(createModal, createModal.querySelector('select, input'));
     });
@@ -259,22 +321,46 @@
     document.getElementById('cancelCreate').addEventListener('click', function () { closeModal(createModal); });
     if (createModal.dataset.hasErrors === '1') createModal.classList.add('show');   // show form errors
 
-    /* Stop double saving */
-    document.getElementById('evaluationForm').addEventListener('submit', function () {
-        document.getElementById('submitBtn').disabled = true;
+    /* Create: check the form first, then ask before saving */
+    createForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!createForm.checkValidity()) { createForm.reportValidity(); return; }
+
+        var year = createForm.querySelector('[name="school_year"]').value.trim();
+        var sem  = createForm.querySelector('[name="semester"]');
+        var term = createForm.querySelector('[name="term"]');
+        var name = year + ', ' + sem.options[sem.selectedIndex].text + ', ' + term.options[term.selectedIndex].text;
+
+        askConfirm('create', name, createForm);
     });
 
-    /* Delete window: ask first, then send the right form */
-    var pendingForm = null;
+    /* ── Delete: ask first ── */
     document.querySelectorAll('.js-delete').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            pendingForm = btn.closest('form');
-            document.getElementById('confirmName').textContent = pendingForm.dataset.name;
-            openModal(confirmModal, document.getElementById('confirmCancel'));
+            var form = btn.closest('form');
+            askConfirm('delete', form.dataset.name, form);
         });
     });
-    document.getElementById('confirmCancel').addEventListener('click', function () { pendingForm = null; closeModal(confirmModal); });
-    document.getElementById('confirmYes').addEventListener('click', function () { if (pendingForm) pendingForm.submit(); });
+
+    /* ── Activate / Deactivate switch: ask first ── */
+    document.querySelectorAll('.js-toggle').forEach(function (box) {
+        box.addEventListener('change', function () {
+            var form   = box.closest('form');
+            var wantOn = box.checked;
+            box.checked = !wantOn;   // put the switch back until the admin confirms
+            askConfirm(wantOn ? 'activate' : 'deactivate', form.dataset.name, form);
+        });
+    });
+
+    /* ── Confirmation buttons ── */
+    document.getElementById('confirmCancel').addEventListener('click', function () { closeModal(confirmModal); });
+
+    confirmYes.addEventListener('click', function () {
+        if (!pendingForm) return;
+        confirmYes.disabled = true;                          // stop double clicks
+        if (pendingAction === 'create') submitBtn.disabled = true;
+        pendingForm.submit();
+    });
 
     /* Click outside a window, or press Escape, to close it */
     [createModal, confirmModal].forEach(function (modal) {

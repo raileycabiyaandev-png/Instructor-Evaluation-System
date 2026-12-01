@@ -1,6 +1,11 @@
 {% comment %} ai_insights/_admin_filters.html
    Filter bar used by the admin AI pages. Needs: filters (from ai_insights.filters.parse_filters)
-   and action (the page address). It sends the choices with GET, so a filtered page can be bookmarked. {% endcomment %}
+   and action (the page address). It sends the choices with GET, so a filtered page can be bookmarked.
+   Optional: period_blank = words for the empty period choice (the Reports page uses "Latest finished period"). {% endcomment %}
+<details class="card ap-filters" open>
+    <summary><i class="bi bi-funnel" aria-hidden="true"></i> Filters
+        {% if filters.any_active %}<span class="ap-filter-badge">Applied</span>{% endif %}
+        <i class="bi bi-chevron-down ap-caret" aria-hidden="true"></i></summary>
 <form method="get" action="{{ action }}" class="ai-filters" aria-label="Filters">
     <div class="field">
         <label for="f-year">School year</label>
@@ -23,7 +28,7 @@
     {% if not hide_period %}<div class="field">
         <label for="f-period">Evaluation period</label>
         <select id="f-period" name="period" class="select">
-            <option value="">All periods</option>
+            <option value="">{{ period_blank|default:"All periods" }}</option>
             {% for value, label in filters.period_options %}
             <option value="{{ value }}" {% if filters.period and value == filters.period.pk %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
@@ -50,7 +55,8 @@
     {% endif %}
     {% if extra %}{% include extra %}{% endif %}
     <div class="filter-actions">
-        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-        {% if filters.any_active %}<a href="{{ action }}" class="btn btn-ghost btn-sm">Clear</a>{% endif %}
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check2" aria-hidden="true"></i> Apply</button>
+        {% if filters.any_active %}<a href="{{ action }}" class="btn btn-ghost btn-sm"><i class="bi bi-x-lg" aria-hidden="true"></i> Clear</a>{% endif %}
     </div>
 </form>
+</details>

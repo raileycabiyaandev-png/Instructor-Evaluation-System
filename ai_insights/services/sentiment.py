@@ -29,30 +29,30 @@ def clean_comment(text):
     """Return the cleaned comment, or None when it is empty or junk."""
     if not isinstance(text, str):
         return None
-    text = re.sub(r'[\x00-\x1f\x7f]+', ' ', text)         # control characters
+    text = re.sub(r'[\x00-\x1f\x7f]+', ' ', text)
     text = re.sub(r'\s+', ' ', text).strip()
     letters = [c for c in text if c.isalpha()]
     if len(letters) < 3:
         return None
-    if len(text) > 6 and len(set(c.lower() for c in letters)) <= 2:   # "aaaaaaa", "hahahaha"
+    if len(text) > 6 and len(set(c.lower() for c in letters)) <= 2: 
         return None
     return text[:MAX_CHARS]
 
 
 def get_classifier(model_name=None):
-    """Load the Hugging Face pipeline once. Tests replace this function."""
+
     model_name = model_name or conf.sentiment_model_name()
     if model_name in _cache:
         return _cache[model_name]
 
     try:
-        from transformers import pipeline          # imported late: heavy library
+        from transformers import pipeline  
         classifier = pipeline(
             'text-classification', model=model_name, top_k=None,
             truncation=True, max_length=256,
         )
         labels = {str(v).lower() for v in classifier.model.config.id2label.values()}
-    except Exception as exc:                        # missing package, no internet, bad name ...
+    except Exception as exc:                    
         raise SentimentUnavailable(
             f"The sentiment model '{model_name}' could not be loaded ({type(exc).__name__})."
         ) from exc
@@ -68,10 +68,7 @@ def get_classifier(model_name=None):
 
 
 def classify(texts, model_name=None):
-    """
-    texts: list of already-cleaned comments.
-    Returns a list of (label, confidence) in the same order.
-    """
+    
     if not texts:
         return []
     classifier = get_classifier(model_name)

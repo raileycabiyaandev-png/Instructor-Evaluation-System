@@ -18,7 +18,8 @@
 
     {% include "academics/_messages.html" %}
 
-    {% include "ai_insights/_generate_panel.html" with next="ai_admin_forecasting" %}
+    <p class="ai-note"><i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span>To create or refresh these results, press "Generate analysis" on the <a href="{% url 'ai_admin_analytics' %}">AI Overview</a> page.</span></p>
 
     <section class="card" aria-label="Filters">
         {% url 'ai_admin_forecasting' as here %}
@@ -160,7 +161,7 @@
                             {% elif r.state == "unreliable" %}<span class="ai-pill ai-pill--warn">Not reliable enough</span> {{ r.message }}
                             {% elif r.state == "error" %}<span class="ai-pill ai-pill--bad">Error</span> {{ r.message }}
                             {% else %}<span class="ai-pill">No forecast yet</span>
-                                {% if filters.period or filters.school_year or filters.semester %}No saved forecast matches these filters.{% else %}Use "Generate AI Analysis" above to create it.{% endif %}{% endif %}
+                                {% if filters.period or filters.school_year or filters.semester %}No saved forecast matches these filters.{% else %}Use "Generate analysis" on the AI Overview page to create it.{% endif %}{% endif %}
                             {% if r.based_on_label %}<span class="ai-table-sub">Based on {{ r.based_on_label }}</span>{% endif %}
                         </td>
                     </tr>

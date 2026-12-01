@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="{% static 'ai_insights/ai.css' %}">
 <link rel="stylesheet" href="{% static 'ai_insights/ai_admin.css' %}">
 <link rel="stylesheet" href="{% static 'ai_insights/ai_clean.css' %}">
+<link rel="stylesheet" href="{% static 'ai_insights/ai_pages.css' %}">
 {% endblock %}
 
 {% block page_title %}AI Overview{% endblock %}
@@ -15,6 +16,8 @@
 {% block content %}
 <div class="admin-page">
     {% include "academics/_messages.html" %}
+
+    <div class="ap-intro"><p><b>{% now "l, F j, Y" %}</b></p><p>School-wide results, AI summary and forecast for one evaluation period.</p></div>
 
     {% include "ai_insights/_admin_filters.html" with action=request.path hide_people=True %}
 
@@ -37,28 +40,28 @@
 
     <!-- key numbers -->
     <div class="ac-kpis">
-        <div class="ac-kpi"><span class="ac-kpi-label">School average</span>
+        <div class="ac-kpi"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-star"></i></span><span class="ac-kpi-label">School average</span>
             <span class="ac-kpi-value">{% if data.school.average is not None %}{{ data.school.average|floatformat:2 }}{% else %}–{% endif %}</span>
             <span class="ac-kpi-note">out of 5 · {{ data.responses }} evaluations</span></div>
-        <div class="ac-kpi {% if data.school.trend == 'improving' %}ac-kpi--good{% elif data.school.trend == 'declining' %}ac-kpi--bad{% endif %}"><span class="ac-kpi-label">Previous period</span>
+        <div class="ac-kpi {% if data.school.trend == 'improving' %}ac-kpi--good{% elif data.school.trend == 'declining' %}ac-kpi--bad{% endif %}"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span><span class="ac-kpi-label">Previous period</span>
             <span class="ac-kpi-value">{% if data.school.previous %}{{ data.school.previous.average|floatformat:2 }}{% else %}–{% endif %}</span>
             <span class="ac-kpi-note">{% if data.school.change is not None %}<span class="{% if data.school.change > 0 %}ac-up{% elif data.school.change < 0 %}ac-down{% endif %}">{{ data.school.change|stringformat:"+.2f" }}</span> · {{ data.school.trend|capfirst }}{% else %}No earlier period{% endif %}</span></div>
-        <div class="ac-kpi ac-kpi--gold"><span class="ac-kpi-label">Next-period forecast</span>
+        <div class="ac-kpi ac-kpi--gold"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-graph-up-arrow"></i></span><span class="ac-kpi-label">Next-period forecast</span>
             <span class="ac-kpi-value">{% if data.forecast.available %}{{ data.forecast.average|floatformat:2 }}{% else %}–{% endif %}</span>
-            <span class="ac-kpi-note">{% if data.forecast.available %}{{ data.forecast.target_label }}{% else %}Needs {{ data.min_periods }} periods · have {{ data.periods_used }}{% endif %}</span></div>
-        <div class="ac-kpi"><span class="ac-kpi-label">Open alerts</span>
+            <span class="ac-kpi-note">{% if data.forecast.available %}{{ data.forecast.target_label }} · AI prediction{% else %}Needs {{ data.min_periods }} periods · have {{ data.periods_used }}{% endif %}</span></div>
+        <div class="ac-kpi {% if data.alerts.high %}ac-kpi--bad{% endif %}"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-bell"></i></span><span class="ac-kpi-label">Open alerts</span>
             <span class="ac-kpi-value">{{ data.alerts.open }}</span>
-            <span class="ac-kpi-note">{{ data.alerts.high }} high</span></div>
+            <span class="ac-kpi-note">{{ data.alerts.high }} high priority</span></div>
     </div>
 
-    <section class="card" data-ai-tabs data-ai-start="summary">
+    <section class="card ac-tabcard" data-ai-tabs data-ai-start="summary">
         <div class="card-head">
             <div class="ai-tabs" role="group" aria-label="Sections">
-                <button type="button" class="ai-tab" data-ai-tab="summary">AI summary</button>
-                <button type="button" class="ai-tab" data-ai-tab="feedback">Student feedback</button>
-                <button type="button" class="ai-tab" data-ai-tab="scores">Scores &amp; trend</button>
-                <button type="button" class="ai-tab" data-ai-tab="departments">Departments</button>
-                <button type="button" class="ai-tab" data-ai-tab="alerts">Alerts <span class="ai-tab-count">{{ data.alerts.open }}</span></button>
+                <button type="button" class="ai-tab" data-ai-tab="summary"><i class="bi bi-stars" aria-hidden="true"></i> AI summary</button>
+                <button type="button" class="ai-tab" data-ai-tab="feedback"><i class="bi bi-chat-square-text" aria-hidden="true"></i> Student feedback</button>
+                <button type="button" class="ai-tab" data-ai-tab="scores"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Scores &amp; trend</button>
+                <button type="button" class="ai-tab" data-ai-tab="departments"><i class="bi bi-building" aria-hidden="true"></i> Departments</button>
+                <button type="button" class="ai-tab" data-ai-tab="alerts"><i class="bi bi-bell" aria-hidden="true"></i> Alerts <span class="ai-tab-count">{{ data.alerts.open }}</span></button>
             </div>
         </div>
 
@@ -77,20 +80,21 @@
                         <div class="ai-donut" style="background: {{ data.feedback.donut }};" role="img" aria-label="Positive {{ data.feedback.positive }}, neutral {{ data.feedback.neutral }}, negative {{ data.feedback.negative }}">
                             <div class="ai-donut-center"><b>{{ data.feedback.comments }}</b><span>analysed</span></div></div>
                         <ul class="ai-legend-list">
-                            <li><i class="key key--good"></i> Positive {{ data.feedback.positive }}</li>
-                            <li><i class="key key--mid"></i> Neutral {{ data.feedback.neutral }}</li>
-                            <li><i class="key key--bad"></i> Negative {{ data.feedback.negative }}</li>
+                            <li><i class="key key--good"></i> Positive <b>{{ data.feedback.positive }}</b></li>
+                            <li><i class="key key--mid"></i> Neutral <b>{{ data.feedback.neutral }}</b></li>
+                            <li><i class="key key--bad"></i> Negative <b>{{ data.feedback.negative }}</b></li>
                         </ul>
-                    </div></div>
+                    </div>
+                    <div class="ap-stack" aria-hidden="true"><i class="good" style="width: {% widthratio data.feedback.positive data.feedback.comments 100 %}%"></i><i class="mid" style="width: {% widthratio data.feedback.neutral data.feedback.comments 100 %}%"></i><i class="bad" style="width: {% widthratio data.feedback.negative data.feedback.comments 100 %}%"></i></div></div>
                 <div class="ac-panel ac-panel--good"><h4>Students like</h4>
                     <ul class="ac-list">{% for t in data.insight.facts.praise %}<li>{{ t.label }} <small class="ac-hint">{{ t.mentions }}</small></li>{% empty %}<li class="ac-empty">No repeated praise yet.</li>{% endfor %}</ul></div>
                 <div class="ac-panel ac-panel--bad"><h4>Recurring concerns</h4>
                     <ul class="ac-list">{% for t in data.insight.facts.problems %}<li>{{ t.label }} <small class="ac-hint">{{ t.mentions }}</small></li>{% empty %}<li class="ac-empty">No repeated concern yet.</li>{% endfor %}</ul></div>
             </div>
             <h3 class="ac-sec">AI feedback summary by instructor</h3>
-            <div class="ac-fb">
-                {% for v in feedback_items|slice:":8" %}
-                <article class="ac-fb-item">
+            <div class="ac-fb" data-paginate="4">
+                {% for v in feedback_items %}
+                <article class="ac-fb-item" data-page-item>
                     <div class="ac-fb-top"><div><b>{{ v.name }}</b> <small class="ac-hint">{{ v.department }}</small></div>
                         <span class="ac-chip {% if v.ai %}ac-chip--ai{% endif %}">{% if v.ai %}Written by Ollama{% else %}Rule-based{% endif %}</span></div>
                     <div class="ac-meter" title="Positive {{ v.pos_pct }}% · Neutral {{ v.neu_pct }}% · Negative {{ v.neg_pct }}%"><i class="p" style="width: {{ v.pos_pct }}%"></i><i class="n" style="width: {{ v.neu_pct }}%"></i><i class="x" style="width: {{ v.neg_pct }}%"></i></div>
@@ -98,7 +102,7 @@
                 </article>
                 {% empty %}<p class="ac-empty">No instructor has enough comments yet.</p>{% endfor %}
             </div>
-            {% if feedback_items|length > 8 %}<p><a class="btn btn-ghost btn-sm" href="{% url 'ai_admin_feedback' %}?{{ filters.querystring }}">See all {{ feedback_items|length }} instructors</a></p>{% endif %}
+            <p><a class="btn btn-ghost btn-sm" href="{% url 'ai_admin_feedback' %}?{{ filters.querystring }}">Open the full feedback page</a></p>
             {% else %}
             <p class="ac-empty">Not enough comments to analyse in this period.</p>
             {% endif %}
@@ -107,14 +111,29 @@
         <!-- scores -->
         <div class="ac-body" data-ai-panel="scores" hidden>
             <div class="ac-grid ac-grid--2">
+                <div class="ac-panel"><h4>School average</h4>
+                    {% if data.school.average is not None %}
+                    <div class="ap-gauge" style="--p: {% widthratio data.school.average 5 100 %}" role="img" aria-label="School average {{ data.school.average|floatformat:2 }} out of 5"><div><b>{{ data.school.average|floatformat:2 }}</b><span>out of 5</span></div></div>
+                    {% else %}<p class="ac-empty">No average yet.</p>{% endif %}
+                </div>
+                <div class="ac-panel"><h4>Score by category <span class="ac-hint">out of 5</span></h4>
+                    {% if data.category_bars %}
+                    <div class="ap-cols" role="img" aria-label="Score of each category">
+                        {% for c in data.category_bars %}<div class="ap-col"><b>{{ c.now|floatformat:2 }}</b><span class="ap-col-bar"><i style="height: {{ c.now_w }}%"></i></span></div>{% endfor %}
+                    </div>
+                    <div class="ap-col-names">{% for c in data.category_bars %}<small>{{ c.label }}</small>{% endfor %}</div>
+                    {% else %}<p class="ac-empty">No scores yet.</p>{% endif %}</div>
+            </div>
+            <div class="ac-grid ac-grid--2">
                 <div class="ac-panel"><h4>School average by period</h4>
                     {% if data.school_chart %}{% include "ai_insights/_line_chart.html" with chart=data.school_chart title="School average by period; dashed line is the AI forecast" %}
                     {% else %}<p class="ac-empty">Not enough finished periods.</p>{% endif %}</div>
-                <div class="ac-panel"><h4>By category</h4>
+                <div class="ac-panel"><h4>Change since the previous period</h4>
                     <ul class="ac-bars">
                         {% for c in data.category_bars %}
-                        <li><span>{{ c.label }}{% if c.change is not None %}<small class="ac-hint {% if c.change > 0 %}ac-up{% elif c.change < 0 %}ac-down{% endif %}">{{ c.change|stringformat:"+.2f" }}</small>{% endif %}</span>
-                            <span class="ac-bar-track"><i class="ac-bar-fill" style="width: {{ c.now_w }}%"></i></span><b>{{ c.now|floatformat:2 }}</b></li>
+                        <li><span>{{ c.label }}</span>
+                            <span class="ac-bar-track"><i class="ac-bar-fill" style="width: {{ c.now_w }}%"></i></span>
+                            <b>{% if c.change is not None %}<span class="{% if c.change > 0 %}ac-up{% elif c.change < 0 %}ac-down{% endif %}">{{ c.change|stringformat:"+.2f" }}</span>{% else %}–{% endif %}</b></li>
                         {% empty %}<li class="ac-empty">No scores yet.</li>{% endfor %}
                     </ul></div>
             </div>
@@ -135,14 +154,14 @@
         <!-- alerts -->
         <div class="ac-body" data-ai-panel="alerts" hidden>
             {% if data.alerts.top %}
-            <table class="ac-table">
+            <div class="table-wrap"><table class="ac-table" data-paginate="6">
                 <thead><tr><th>Instructor</th><th>Alert</th><th>Severity</th></tr></thead>
                 <tbody>{% for item in data.alerts.top %}
                     <tr><td><a href="{% url 'ai_admin_instructor' item.alert.instructor_id %}">{{ item.name }}</a><small>{{ item.department }}</small></td>
                         <td>{{ item.alert.title }}</td>
                         <td><span class="ac-pill {% if item.alert.severity == 'high' %}ac-pill--bad{% elif item.alert.severity == 'medium' %}ac-pill--warn{% else %}ac-pill--good{% endif %}">{{ item.alert.get_severity_display }}</span></td></tr>
                 {% endfor %}</tbody>
-            </table>
+            </table></div>
             <p><a class="btn btn-ghost btn-sm" href="{% url 'ai_admin_alerts' %}?{{ filters.querystring }}">All performance alerts</a></p>
             {% else %}<p class="ac-empty">No open alerts.</p>{% endif %}
         </div>
@@ -151,4 +170,4 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'ai_insights/ai_tabs.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'ai_insights/ai_tabs.js' %}"></script><script src="{% static 'ai_insights/ai_pages.js' %}"></script>{% endblock %}

@@ -1,10 +1,4 @@
 # ai_insights/services/themes.py
-#
-# Common feedback THEMES, found with a plain keyword list (no AI, fully visible).
-# Each theme is one of the five evaluation categories. Words are English and
-# common Filipino (Tagalog) words, because students may write in either.
-#
-# Only COUNTS leave this file. No comment text and no student information.
 
 import re
 
@@ -44,11 +38,7 @@ _PATTERNS = {
 
 
 def find_themes(items):
-    """
-    items: list of (cleaned_comment, sentiment_label).
-    Returns themes that at least MIN_THEME_MENTIONS different comments support,
-    biggest first. A comment can support more than one theme.
-    """
+    
     counts = {key: {'mentions': 0, 'positive': 0, 'negative': 0} for key in KEYWORDS}
 
     for text, label in items:
@@ -66,16 +56,6 @@ def find_themes(items):
         if c['mentions'] >= conf.MIN_THEME_MENTIONS
     ]
     return sorted(themes, key=lambda t: (-t['mentions'], t['key']))
-
-
-# ─────────────────────────────────────────────
-# SUB-TOPICS: specific things students write about (inside each of the five categories)
-# ─────────────────────────────────────────────
-# tone 'problem' = students describe something to fix; tone 'praise' = something they like.
-# A topic is listed only when at least MIN_THEME_MENTIONS different comments mention it.
-# `unless` removes false matches ("never late" must not count as "late").
-# `action` is the concrete step suggested for a problem topic; `strength` is the sentence for a praise topic.
-# Only COUNTS leave this file. No comment text and no student information.
 
 _NOT = r"(?:never|not|hindi|di|wasn'?t|isn'?t|no)\s+(?:ever\s+|naman\s+)?"
 
@@ -191,12 +171,7 @@ TOPIC_BY_KEY = {t['key']: {**t, 'category': c} for c, topics in SUBTOPICS.items(
 
 
 def find_subtopics(items):
-    """
-    items: list of (cleaned_comment, sentiment_label).
-    Returns the specific topics that at least MIN_THEME_MENTIONS different comments mention.
-    A praise topic is NOT counted for a comment that also has a problem topic in the same category
-    (so "not clear" is never counted as "clear").
-    """
+
     counts = {}
     for text, label in items:
         for category, topics in SUBTOPICS.items():

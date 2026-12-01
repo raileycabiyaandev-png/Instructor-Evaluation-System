@@ -113,15 +113,23 @@
                     {% if live and ai.latest_label %}<div class="ac-note" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>
                         The period that is open now has no AI text yet. It is written after the period closes and your administrator runs the analysis. Below is your latest finished period.</div>{% endif %}
                     {% include "users/_instructor_ai.html" with part="feedback" fb=ai.feedback label=ai.latest_label %}
+                    {% include "ai_insights/_terms_detail.html" with terms=ai.terms title="Feedback and suggestions, term by term" %}
                 </div>
                 {% elif start_tab == "suggestions" %}
                 <div class="ac-body">
                     {% if live and ai.latest_label %}<div class="ac-note" role="status"><i class="bi bi-info-circle" aria-hidden="true"></i>
                         Suggestions are written for your latest finished period. New ones come after the open period closes.</div>{% endif %}
                     {% include "users/_instructor_ai.html" with part="suggestions" sg=ai.suggestions label=ai.latest_label %}
+                    {% include "ai_insights/_terms_detail.html" with terms=ai.terms title="Feedback and suggestions, term by term" %}
                 </div>
                 {% elif start_tab == "forecast" %}
                 <div class="ac-body">
+                    {% if ai.performance_chart and ai.forecast.state != "ok" %}
+                    <div class="ac-panel">
+                        <h4>Your performance over time</h4>
+                        {% include "ai_insights/_line_chart.html" with chart=ai.performance_chart title="Your real score in each finished period" %}
+                    </div>
+                    {% endif %}
                     {% include "users/_instructor_ai.html" with part="forecast" fc=ai.forecast fchart=ai.forecast_chart progress=ai.progress min_periods=ai.min_periods min_responses=ai.min_responses %}
                 </div>
                 {% else %}

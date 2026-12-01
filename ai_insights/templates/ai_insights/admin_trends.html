@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="{% static 'ai_insights/ai.css' %}">
 <link rel="stylesheet" href="{% static 'ai_insights/ai_admin.css' %}">
 <link rel="stylesheet" href="{% static 'ai_insights/ai_clean.css' %}">
+<link rel="stylesheet" href="{% static 'ai_insights/ai_pages.css' %}">
 {% endblock %}
 
 {% block page_title %}AI Performance Trends{% endblock %}
@@ -15,6 +16,8 @@
 {% block content %}
 <div class="admin-page">
     {% include "academics/_messages.html" %}
+
+    <div class="ap-intro"><p><b>{% now "l, F j, Y" %}</b></p><p>Compare instructors, categories and departments over time, with the AI forecast kept apart from real scores.</p></div>
 
     {% include "ai_insights/_admin_filters.html" with action=request.path %}
 
@@ -26,34 +29,49 @@
     <section class="card ac-head">
         <div><h2 class="ac-title">{{ data.shown_label }}</h2>
             <p class="ac-sub">{% if filters.instructor %}{{ filters.instructor.last_name }}, {{ filters.instructor.first_name }}{% elif filters.department %}{{ filters.department.name }}{% else %}All departments{% endif %}</p></div>
-        <div class="ac-status">{% include "ai_insights/_generate_panel.html" with next="ai_admin_trends" %}</div>
+        <div class="ac-status"><a class="btn btn-ghost btn-sm" href="{% url 'ai_admin_analytics' %}"><i class="bi bi-stars" aria-hidden="true"></i> Generate analysis on AI Overview</a></div>
     </section>
 
     <div class="ac-kpis">
-        <div class="ac-kpi"><span class="ac-kpi-label">Evaluations</span><span class="ac-kpi-value">{{ data.stats.shown_evaluations }}</span><span class="ac-kpi-note">{{ data.row_count }} instructor{{ data.row_count|pluralize }}</span></div>
-        <div class="ac-kpi ac-kpi--gold"><span class="ac-kpi-label">Average score</span><span class="ac-kpi-value">{% if data.stats.latest is not None %}{{ data.stats.latest|floatformat:2 }}{% else %}–{% endif %}</span><span class="ac-kpi-note">real, out of 5</span></div>
-        <div class="ac-kpi {% if data.stats.change is not None and data.stats.change < 0 %}ac-kpi--bad{% elif data.stats.change is not None and data.stats.change > 0 %}ac-kpi--good{% endif %}"><span class="ac-kpi-label">Change</span>
+        <div class="ac-kpi"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span><span class="ac-kpi-label">Evaluations</span><span class="ac-kpi-value">{{ data.stats.shown_evaluations }}</span><span class="ac-kpi-note">{{ data.row_count }} instructor{{ data.row_count|pluralize }}</span></div>
+        <div class="ac-kpi ac-kpi--gold"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-star"></i></span><span class="ac-kpi-label">Average score</span><span class="ac-kpi-value">{% if data.stats.latest is not None %}{{ data.stats.latest|floatformat:2 }}{% else %}–{% endif %}</span><span class="ac-kpi-note">real, out of 5</span></div>
+        <div class="ac-kpi {% if data.stats.change is not None and data.stats.change < 0 %}ac-kpi--bad{% elif data.stats.change is not None and data.stats.change > 0 %}ac-kpi--good{% endif %}"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-arrow-left-right"></i></span><span class="ac-kpi-label">Change</span>
             <span class="ac-kpi-value">{% if data.stats.change is not None %}{{ data.stats.change|stringformat:"+.2f" }}{% else %}–{% endif %}</span><span class="ac-kpi-note">since the period before</span></div>
-        <div class="ac-kpi"><span class="ac-kpi-label">AI forecasts</span><span class="ac-kpi-value">{{ data.stats.with_forecast }}</span>
+        <div class="ac-kpi"><span class="ac-kpi-icon" aria-hidden="true"><i class="bi bi-graph-up-arrow"></i></span><span class="ac-kpi-label">AI forecasts</span><span class="ac-kpi-value">{{ data.stats.with_forecast }}</span>
             <span class="ac-kpi-note">{% if data.forecast_ready %}for the next period{% else %}Needs {{ data.min_periods }} periods{% endif %}</span></div>
     </div>
 
-    <section class="card" data-ai-tabs data-ai-start="table">
+    <section class="card ac-tabcard" data-ai-tabs data-ai-start="table">
         <div class="card-head">
             <div class="ai-tabs" role="group" aria-label="Sections">
-                <button type="button" class="ai-tab" data-ai-tab="table">Instructors</button>
-                <button type="button" class="ai-tab" data-ai-tab="categories">Categories</button>
-                <button type="button" class="ai-tab" data-ai-tab="history">History &amp; forecast</button>
-                <button type="button" class="ai-tab" data-ai-tab="compare">Compare</button>
+                <button type="button" class="ai-tab" data-ai-tab="table"><i class="bi bi-people" aria-hidden="true"></i> Instructors</button>
+                <button type="button" class="ai-tab" data-ai-tab="categories"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Categories</button>
+                <button type="button" class="ai-tab" data-ai-tab="history"><i class="bi bi-graph-up" aria-hidden="true"></i> History &amp; forecast</button>
+                <button type="button" class="ai-tab" data-ai-tab="compare"><i class="bi bi-columns-gap" aria-hidden="true"></i> Compare</button>
                 {% if filters.instructor %}
-                <button type="button" class="ai-tab" data-ai-tab="detail">Forecast detail</button>
-                <button type="button" class="ai-tab" data-ai-tab="insights">Feedback &amp; suggestions</button>
+                <button type="button" class="ai-tab" data-ai-tab="detail"><i class="bi bi-bullseye" aria-hidden="true"></i> Forecast detail</button>
+                <button type="button" class="ai-tab" data-ai-tab="insights"><i class="bi bi-stars" aria-hidden="true"></i> Feedback &amp; suggestions</button>
                 {% endif %}
             </div>
         </div>
 
         <!-- instructors -->
         <div class="ac-body" data-ai-panel="table">
+            {% if data.pager %}
+            <div class="ac-grid ac-grid--2">
+                <div class="ac-panel"><h4>Real average on this page <span class="ac-hint">out of 5</span></h4>
+                    <ul class="ac-bars">
+                        {% for r in data.pager %}<li><span>{{ r.name }}<small class="ac-hint">{{ r.responses }} evaluation{{ r.responses|pluralize }}</small></span>
+                            <span class="ac-bar-track"><i class="ac-bar-fill" style="width: {% widthratio r.overall 5 100 %}%"></i></span><b>{{ r.overall|floatformat:2 }}</b></li>{% endfor %}
+                    </ul></div>
+                <div class="ac-panel"><h4>Overall picture</h4>
+                    {% if data.stats.latest is not None %}
+                    <div class="ap-gauge ap-gauge--gold" style="--p: {% widthratio data.stats.latest 5 100 %}" role="img" aria-label="Average {{ data.stats.latest|floatformat:2 }} out of 5"><div><b>{{ data.stats.latest|floatformat:2 }}</b><span>average of 5</span></div></div>
+                    {% endif %}
+                    <p class="ac-hint" style="text-align:center;margin:8px 0 0">{{ data.stats.improved }} improved · {{ data.stats.declined }} declined · {{ data.row_count }} instructor{{ data.row_count|pluralize }}</p>
+                </div>
+            </div>
+            {% endif %}
             <div class="table-wrap">
             <table class="ac-table">
                 <thead><tr><th>Instructor</th><th class="num">Evaluations</th><th class="num">Average</th><th>Trend</th><th>Strongest</th><th>Weakest</th><th>AI forecast</th><th></th></tr></thead>
@@ -87,7 +105,7 @@
                 {% empty %}<tr><td colspan="6" class="ac-empty">No scores yet.</td></tr>{% endfor %}</tbody>
             </table>
             </div>
-            <div class="ac-panel"><h4>Category profile</h4>{% include "ai_insights/_radar_chart.html" with chart=data.radar title="Radar chart of the five category scores" %}</div>
+            <div class="ac-panel"><h4>Category profile <span class="ac-hint">radar chart</span></h4>{% include "ai_insights/_radar_chart.html" with chart=data.radar title="Radar chart of the five category scores" %}</div>
         </div>
 
         <!-- history -->
@@ -153,6 +171,9 @@
                 {% include "users/_instructor_ai.html" with part="suggestions" sg=suggestions label=label %}
             </div>
             {% endwith %}
+            <div class="ac-body">
+                {% include "ai_insights/_terms_detail.html" with terms=one.terms open_first=True title="Complete AI analysis, term by term" %}
+            </div>
         </div>
         {% endif %}
     </section>
@@ -160,4 +181,4 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'ai_insights/ai_tabs.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'ai_insights/ai_tabs.js' %}"></script><script src="{% static 'ai_insights/ai_pages.js' %}"></script>{% endblock %}

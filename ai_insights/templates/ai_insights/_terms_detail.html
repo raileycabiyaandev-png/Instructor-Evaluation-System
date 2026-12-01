@@ -1,0 +1,44 @@
+<div class="ac-terms">
+    <h3 class="ac-sec">{{ title|default:"AI analysis by term" }}</h3>
+    {% for t in terms %}
+    <details class="ac-panel" {% if open_first and forloop.first %}open{% endif %}>
+        <summary><b>{{ t.label }}</b>
+            <small class="ac-hint">{{ t.responses }} responses · overall {{ t.overall|floatformat:2 }} / 5
+            {% if t.change is not None %}<span class="{% if t.change > 0 %}ac-up{% elif t.change < 0 %}ac-down{% endif %}">{{ t.change|stringformat:"+.2f" }}</span>{% endif %}</small></summary>
+
+        <h4>Scores by category</h4>
+        <ul class="ac-list">{% for c in t.categories %}<li>{{ c.label }} <b>{{ c.value|floatformat:2 }}</b></li>{% endfor %}</ul>
+
+        <h4>Student feedback summary</h4>
+        {% with fb=t.feedback %}
+            {% if fb.state == 'ok' %}
+                <span class="ac-chip {% if fb.ai %}ac-chip--ai{% endif %}">{% if fb.ai %}Written by Ollama{% else %}Rule-based{% endif %}</span>
+                <p>{{ fb.row.summary_text }}</p>
+                <p class="ac-hint">Positive {{ fb.row.positive }} · Neutral {{ fb.row.neutral }} · Negative {{ fb.row.negative }}
+                    ({{ fb.row.n_analyzed }} comments analysed)</p>
+                {% if fb.positive_points %}<h5>Students like</h5><ul class="ac-list">{% for p in fb.positive_points %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+                {% if fb.negative_points %}<h5>Students want improved</h5><ul class="ac-list">{% for p in fb.negative_points %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+            {% elif fb.state == 'hidden' %}
+                <p class="ac-empty">{{ fb.reason }}</p>
+            {% else %}
+                <p class="ac-empty">No feedback summary is available for this term yet.</p>
+            {% endif %}
+        {% endwith %}
+
+        <h4>Recommendations</h4>
+        {% with sg=t.suggestions %}
+            {% if sg.state == 'ok' %}
+                {% if sg.note %}<p>{{ sg.note.text }}</p>{% endif %}
+                <ul class="ac-list">{% for i in sg.items %}
+                    <li><span class="ac-pill {% if i.priority == 'high' %}ac-pill--bad{% elif i.priority == 'medium' %}ac-pill--warn{% else %}ac-pill--good{% endif %}">{{ i.priority_text }}</span>
+                        <b>{{ i.label }}</b>{% if i.score is not None %} <small class="ac-hint">{{ i.score }} / 5</small>{% endif %}<br>{{ i.text }}</li>
+                {% endfor %}</ul>
+            {% else %}
+                <p class="ac-empty">No recommendations are available for this term yet.</p>
+            {% endif %}
+        {% endwith %}
+    </details>
+    {% empty %}
+    <p class="ac-empty">No term analysis is available yet. A term needs at least 3 student responses and a finished analysis.</p>
+    {% endfor %}
+</div>

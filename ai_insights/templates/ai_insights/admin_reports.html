@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="{% static 'ai_insights/ai.css' %}">
 <link rel="stylesheet" href="{% static 'ai_insights/ai_admin.css' %}">
 <link rel="stylesheet" href="{% static 'ai_insights/ai_clean.css' %}">
+<link rel="stylesheet" href="{% static 'ai_insights/ai_pages.css' %}">
 {% endblock %}
 
 {% block page_title %}AI Reports{% endblock %}
@@ -17,56 +18,65 @@
 <div class="admin-page">
     {% include "academics/_messages.html" %}
 
-    <section class="card" aria-label="Filters">
-        {% include "ai_insights/_admin_filters.html" with action=request.path %}
-    </section>
+    <div class="ap-intro"><p><b>{% now "l, F j, Y" %}</b></p><p>Download formal PDF or Excel reports made from saved AI results.</p></div>
 
-    <section class="card" aria-labelledby="repTitle">
-        <div class="card-head"><div class="card-title"><span class="card-icon"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i></span>
-            <div><h3 id="repTitle">Download a report</h3><p class="card-sub">Reports use saved results only. Student comments and names are never copied into them.</p></div></div></div>
-        <div class="card-body">
-            {% if period %}
-            <p class="ai-lead">The report will cover <b>{{ period_text }}</b>
-                {% if filters.instructor %}for <b>{{ filters.instructor.last_name }}, {{ filters.instructor.first_name }}</b>{% elif filters.department %}for the <b>{{ filters.department.name }}</b> department{% else %}for the whole school{% endif %}.
-                Choose the filters above, press Apply, then download.</p>
-            {% else %}
-            <p class="ai-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>No finished evaluation period with answers matches these filters yet.</span></p>
-            {% endif %}
-            <form method="post" action="{% url 'ai_admin_report_download' %}" class="ai-report-form">
-                {% csrf_token %}
-                <input type="hidden" name="school_year" value="{{ filters.school_year }}">
-                <input type="hidden" name="semester" value="{{ filters.semester }}">
-                <input type="hidden" name="period" value="{% if filters.period %}{{ filters.period.pk }}{% endif %}">
-                <input type="hidden" name="department" value="{% if filters.department %}{{ filters.department.pk }}{% endif %}">
-                <input type="hidden" name="instructor" value="{% if filters.instructor %}{{ filters.instructor.pk }}{% endif %}">
-                <div class="field"><label for="r-kind">Report level</label>
-                    <select id="r-kind" name="kind" class="select">
-                        {% for value, label in kinds.items %}<option value="{{ value }}" {% if value == level %}selected{% endif %}>{{ label }}</option>{% endfor %}
-                    </select></div>
-                <div class="field"><label for="r-fmt">File type</label>
-                    <select id="r-fmt" name="fmt" class="select"><option value="pdf">PDF (with charts)</option><option value="xlsx">Excel (.xlsx, tables)</option></select></div>
-                <div class="field ai-limits-action"><button type="submit" class="btn btn-primary"><i class="bi bi-download" aria-hidden="true"></i> Download</button></div>
-            </form>
-            <ul class="ai-points">
+    {% include "ai_insights/_admin_filters.html" with action=request.path period_blank="Latest finished period" %}
+
+    <section class="card ac-tabcard" data-ai-tabs data-ai-start="create">
+        <div class="card-head">
+            <div class="ai-tabs" role="group" aria-label="Sections">
+                <button type="button" class="ai-tab" data-ai-tab="create"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i> Create report</button>
+                <button type="button" class="ai-tab" data-ai-tab="history"><i class="bi bi-clock-history" aria-hidden="true"></i> Recent downloads</button>
+                <button type="button" class="ai-tab" data-ai-tab="inside"><i class="bi bi-info-circle" aria-hidden="true"></i> What is inside</button>
+            </div>
+        </div>
+        <div class="ac-body" data-ai-panel="create">
+            <p class="ac-hint" style="margin:0">Reports use saved results only. Student comments and names are never copied into them.</p>
+            <div class="rep-grid">
+                <div class="rep-scope" aria-live="polite">
+                    <h4 class="rep-h">This report will contain</h4>
+                    <dl class="rep-list">
+                        <div><dt>Report level</dt><dd id="sc-level">{% if filters.instructor %}Instructor report{% elif filters.department %}Department report{% else %}School report{% endif %}</dd></div>
+                        <div><dt>School year</dt><dd id="sc-year">{{ filters.school_year|default:"All school years" }}</dd></div>
+                        <div><dt>Semester</dt><dd id="sc-sem">{{ filters.semester|default:"All semesters" }}</dd></div>
+                        <div><dt>Evaluation period</dt><dd id="sc-period">{% if filters.period %}{{ period_text }}{% else %}Latest finished period{% endif %}</dd></div>
+                        <div><dt>Department</dt><dd id="sc-dept">{% if filters.department %}{{ filters.department.name }}{% else %}All departments{% endif %}</dd></div>
+                        <div><dt>Instructor</dt><dd id="sc-inst">{% if filters.instructor %}{{ filters.instructor.last_name }}, {{ filters.instructor.first_name }}{% else %}All instructors{% endif %}</dd></div>
+                    </dl>
+                    {% if not period %}
+                    <p class="ai-note"><i class="bi bi-info-circle" aria-hidden="true"></i><span>No finished evaluation period with answers matches the applied filters yet.</span></p>
+                    {% endif %}
+                    <p class="rep-hint" id="rep-warn" hidden></p>
+                </div>
+
+                <form method="post" action="{% url 'ai_admin_report_download' %}" class="rep-form" id="repForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="school_year" id="h-year" value="{{ filters.school_year }}">
+                    <input type="hidden" name="semester" id="h-sem" value="{{ filters.semester }}">
+                    <input type="hidden" name="period" id="h-period" value="{% if filters.period %}{{ filters.period.pk }}{% endif %}">
+                    <input type="hidden" name="department" id="h-dept" value="{% if filters.department %}{{ filters.department.pk }}{% endif %}">
+                    <input type="hidden" name="instructor" id="h-inst" value="{% if filters.instructor %}{{ filters.instructor.pk }}{% endif %}">
+                    <h4 class="rep-h">Report options</h4>
+                    <div class="field"><label for="r-kind">Report level</label>
+                        <select id="r-kind" name="kind" class="select">
+                            {% for value, label in kinds.items %}<option value="{{ value }}" {% if value == level %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                        <small class="rep-hint" id="kind-help">Chosen automatically from your filters. You can still change it.</small></div>
+                    <div class="field"><label for="r-fmt">File type</label>
+                        <select id="r-fmt" name="fmt" class="select"><option value="pdf">PDF (formal report with charts)</option><option value="xlsx">Excel (.xlsx, tables and charts)</option></select></div>
+                    <div class="field ai-limits-action"><button type="submit" class="btn btn-primary"><i class="bi bi-download" aria-hidden="true"></i> Download</button></div>
+                </form>
+            </div>
+            <ul class="rep-points">
                 <li><b>School report</b> ignores the department and instructor filters.</li>
                 <li><b>Department report</b> uses the department filter (all departments if none is chosen).</li>
                 <li><b>Instructor report</b> needs an instructor in the filters.</li>
             </ul>
+        
         </div>
-    </section>
-
-    
-<section class="card">
-    <div class="card-head">
-        <div class="card-title">
-            <div>
-                <h3>Recent downloads</h3>
-            </div>
-        </div>
-    </div>
-
+        <div class="ac-body" data-ai-panel="history" hidden>
     <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table ac-table" data-paginate="5">
             <thead>
                 <tr>
                     <th scope="col">When</th>
@@ -102,6 +112,67 @@
             </tbody>
         </table>
     </div>
-</section>
+        </div>
+        <div class="ac-body" data-ai-panel="inside" hidden>
+            <div class="rep-cards">
+                <div class="rep-card"><h4><i class="bi bi-filetype-pdf" aria-hidden="true"></i> PDF report</h4>
+                    <ul><li>Cover with the ACLC logo, report details and filters</li><li>Executive summary and key findings</li><li>Charts: trends, categories, departments, sentiment</li><li>Forecast, feedback summary, strengths and weaknesses</li><li>Alerts, recommendations, data limits and signature lines</li></ul></div>
+                <div class="rep-card"><h4><i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Excel report</h4>
+                    <ul><li>Cover sheet and a list of the sheets</li><li>One sheet for each section, ready to sort and filter</li><li>Real Excel charts under the tables</li><li>Same numbers as the PDF</li></ul></div>
+                <div class="rep-card"><h4><i class="bi bi-shield-check" aria-hidden="true"></i> Privacy</h4>
+                    <ul><li>No student names</li><li>No single student comment</li><li>AI forecasts are labelled as predictions</li></ul></div>
+            </div>
+        </div>
+    </section>
+</div>
 
+<script>
+/* Keeps the Download card in step with the filters the admin is choosing right now,
+   even before "Apply" is pressed, so the file always matches what is on screen. */
+(function () {
+    var filterForm = document.querySelector('form.ai-filters');
+    if (!filterForm) { return; }
+    var map = {school_year: ['h-year', 'sc-year', 'All school years'], semester: ['h-sem', 'sc-sem', 'All semesters'],
+               period: ['h-period', 'sc-period', 'All periods'], department: ['h-dept', 'sc-dept', 'All departments'],
+               instructor: ['h-inst', 'sc-inst', 'All instructors']};
+    var kind = document.getElementById('r-kind'), warn = document.getElementById('rep-warn');
+    var levelText = document.getElementById('sc-level');
+    var touchedKind = false;
+    kind.addEventListener('change', function () { touchedKind = true; refreshLevel(); });
+
+    function field(name) { return filterForm.elements[name]; }
+    function labelOf(el) {
+        if (!el) { return ''; }
+        if (el.tagName === 'SELECT') { var o = el.options[el.selectedIndex]; return o ? o.text.trim() : ''; }
+        return (el.value || '').trim();
+    }
+    function refreshLevel() {
+        var inst = document.getElementById('h-inst').value, dept = document.getElementById('h-dept').value;
+        var instOpt = kind.querySelector('option[value="instructor"]');
+        if (instOpt) { instOpt.disabled = !inst; }
+        if (!touchedKind) { kind.value = inst ? 'instructor' : (dept ? 'department' : 'school'); }
+        if (kind.value === 'instructor' && !inst) { kind.value = dept ? 'department' : 'school'; }
+        levelText.textContent = kind.options[kind.selectedIndex].text;
+        var msg = '';
+        if (kind.value === 'school' && (inst || dept)) { msg = 'A School report covers the whole school. The department and instructor filters are ignored.'; }
+        else if (kind.value === 'department' && inst) { msg = 'A Department report covers the whole department. The instructor filter is ignored.'; }
+        warn.textContent = msg; warn.hidden = !msg; warn.classList.toggle('is-warn', !!msg);
+    }
+    function sync() {
+        Object.keys(map).forEach(function (name) {
+            var el = field(name); if (!el) { return; }
+            var ids = map[name], value = el.value || '';
+            document.getElementById(ids[0]).value = value;
+            var text = value ? labelOf(el) : ids[2];
+            document.getElementById(ids[1]).textContent = text || ids[2];
+        });
+        refreshLevel();
+    }
+    filterForm.addEventListener('change', sync);
+    filterForm.addEventListener('input', sync);
+    sync();
+})();
+</script>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'ai_insights/ai_tabs.js' %}"></script><script src="{% static 'ai_insights/ai_pages.js' %}"></script>{% endblock %}

@@ -1,8 +1,4 @@
 # ai_insights/views.py
-#
-# Admin-only pages and the controls of the official analysis.
-# Teachers do NOT get any AI view of their own here: their AI results are shown inside the
-# existing teacher pages (users/views.py), using only request.user.
 
 import importlib
 
@@ -29,7 +25,6 @@ from users.models import User
 from .models import Alert, AlertSettings, AnalysisRun, InstructorNotice, ReportLog
 from .services import alerts as alert_service, analysis
 
-# Pages the Generate button may send the admin back to (never a web address from the form)
 BACK_PAGES = {'ai_admin_analytics', 'ai_admin_forecasting', 'ai_admin_feedback', 'ai_admin_recommendations',
               'ai_admin_trends', 'ai_admin_alerts'}
 
@@ -40,14 +35,14 @@ def _admin_only(user):
 
 
 def _keep(request):
-    """The current filters as a web-address part (page number removed), for the pager links."""
+  
     params = request.GET.copy()
     params.pop('page', None)
     return params.urlencode()
 
 
 def _panel(request, default_period=None):
-    """Data for the Generate panel. `default_period` = the period the page is showing (pre-selected)."""
+  
     return selectors.generate_panel(request.GET.get('run_period') or (default_period.pk if default_period else None))
 
 
@@ -57,7 +52,7 @@ def admin_analytics(request):
     _admin_only(request.user)
     filters = parse_filters(request.GET)
     data = selectors.overview_page(filters)
-    items = []                                   # AI feedback summary of each instructor (summaries only, never comments)
+    items = []                  
     if data.get('period'):
         from dataclasses import replace
         items = selectors.feedback_page(replace(filters, period=data['period'], department=None, instructor=None))['all_items']
@@ -70,7 +65,7 @@ def admin_analytics(request):
 @login_required
 @never_cache
 def admin_forecasting(request):
-    """Performance Forecasting: saved forecasts only (reading never runs a model)."""
+
     _admin_only(request.user)
     filters = parse_filters(request.GET)
     return render(request, 'ai_insights/admin_forecasting.html', {
@@ -83,7 +78,7 @@ def admin_forecasting(request):
 @login_required
 @never_cache
 def admin_feedback(request):
-    """Student Feedback Analysis: saved summaries only. Instructor level, never a single comment."""
+   
     _admin_only(request.user)
     filters = parse_filters(request.GET)
     return render(request, 'ai_insights/admin_feedback.html', {
@@ -97,7 +92,7 @@ def admin_feedback(request):
 @login_required
 @never_cache
 def admin_recommendations(request):
-    """Recommendations for every instructor (saved results only)."""
+
     _admin_only(request.user)
     filters = parse_filters(request.GET)
     return render(request, 'ai_insights/admin_recommendations.html', {
@@ -112,13 +107,11 @@ def admin_recommendations(request):
 @login_required
 @require_POST
 def admin_generate(request):
-    """
-    "Generate AI Analysis": the administrator chooses a finished evaluation period and starts the
-    official analysis of all eligible instructors. Instructors cannot call this (403).
-    """
+   
     _admin_only(request.user)
-    back = request.POST.get('next')
-    back = back if back in BACK_PAGES else 'ai_admin_analytics'
+    # "Generate analysis" belongs to the AI Overview page only, so we always go back there,
+    # even if an old form on another page still posts here.
+    back = 'ai_admin_analytics'
 
     try:
         period = EvaluationPeriod.objects.get(pk=int(request.POST.get('period', '')))
@@ -126,7 +119,6 @@ def admin_generate(request):
         messages.error(request, "Please choose an evaluation period first.")
         return redirect(back)
 
-    # Load the AI code now, so a missing library gives a clear message and creates no run.
     try:
         importlib.import_module('ai_insights.services.pipeline')
     except ImportError:
@@ -166,7 +158,7 @@ def admin_generate(request):
 @require_GET
 @never_cache
 def admin_run_status(request):
-    """Progress of the newest analysis, as JSON for the progress bar. Admin only. No student data."""
+
     _admin_only(request.user)
     analysis.mark_stale_runs()
     run = AnalysisRun.objects.select_related('period').order_by('-started_at').first()
@@ -178,10 +170,6 @@ def admin_run_status(request):
         for key, value in summary.items()
     })
 
-
-# ─────────────────────────────────────────────
-# Performance Trends
-# ─────────────────────────────────────────────
 @login_required
 @never_cache
 def admin_trends(request):
@@ -190,19 +178,15 @@ def admin_trends(request):
     return render(request, 'ai_insights/admin_trends.html', {
         'filters': filters, 'keep': _keep(request),
         'data': selectors.trends_page(filters, request.GET.get('metric', 'overall'), request.GET.get('page') or 1),
-        'one': selectors.instructor_detail(filters.instructor) if filters.instructor else None,   # one instructor: feedback + suggestions
+        'one': selectors.instructor_detail(filters.instructor) if filters.instructor else None,   
         'panel': _panel(request),
     })
 
-
-# ─────────────────────────────────────────────
-# Performance Alerts
-# ─────────────────────────────────────────────
 ALERT_KEEP = {'school_year', 'semester', 'period', 'department', 'instructor', 'status', 'severity', 'kind', 'page'}
 
 
 def _back_to_alerts(request):
-    """Return to the Alerts page with the SAME filters (only known keys are copied)."""
+   
     posted = QueryDict(request.POST.get('qs', ''))
     params = QueryDict(mutable=True)
     for key in ALERT_KEEP:
@@ -250,7 +234,7 @@ def admin_alert_update(request, pk):
     return _back_to_alerts(request)
 
 
-SETTINGS_RULES = {          # field: (smallest, largest, whole number?)
+SETTINGS_RULES = {  
     'low_score': (1, 5, False), 'score_drop': (0.05, 2, False), 'falling_periods': (1, 5, True),
     'forecast_low': (1, 5, False), 'forecast_drop': (0.05, 2, False), 'negative_share': (5, 100, True),
     'category_low': (1, 5, False),
@@ -280,10 +264,6 @@ def admin_alert_settings(request):
     messages.success(request, f"Limits saved. Alerts were updated from the saved results ({count} active).")
     return _back_to_alerts(request)
 
-
-# ─────────────────────────────────────────────
-# One instructor, everything together
-# ─────────────────────────────────────────────
 @login_required
 @never_cache
 def admin_instructor(request, pk):
@@ -294,9 +274,6 @@ def admin_instructor(request, pk):
     })
 
 
-# ─────────────────────────────────────────────
-# Reports (PDF / Excel)
-# ─────────────────────────────────────────────
 REPORT_KINDS = {'school': 'School report', 'department': 'Department report', 'instructor': 'Instructor report'}
 
 
@@ -334,11 +311,11 @@ def _send_report(request, report, kind, fmt):
 @login_required
 @require_POST
 def admin_report_download(request):
-    """Admin only. The report follows the filters sent with the form (all checked by parse_filters)."""
+
     _admin_only(request.user)
     from .services import reports
     kind, fmt = request.POST.get('kind', ''), request.POST.get('fmt', '')
-    if kind == 'summary':                       # old name
+    if kind == 'summary':               
         kind = 'school'
     if kind not in REPORT_KINDS or fmt not in ('pdf', 'xlsx'):
         messages.error(request, "Please choose a report type and a file type.")
@@ -355,10 +332,7 @@ def admin_report_download(request):
 @login_required
 @require_POST
 def my_report(request):
-    """
-    An instructor's OWN report (PDF or Excel), for one finished period that has answers.
-    Real scores need no AI. AI parts are included only if the official analysis already exists.
-    """
+    
     if request.user.role != 'instructor':
         raise PermissionDenied
     import datetime

@@ -1,8 +1,4 @@
 # ai_insights/selectors.py
-#
-# READ-ONLY helpers used by the dashboards. They only read SAVED results.
-# They never run a model, so a page always opens fast, and they never raise:
-# a problem becomes a small "unavailable" message on the page.
 
 import logging
 import re
@@ -30,22 +26,13 @@ PRIORITY_TEXT = {
 
 
 def latest_release():
-    """
-    The newest FINISHED official analysis (or None). Instructors see AI results only after one exists.
-    "Newest" = the latest evaluation period, then the highest version.
-    """
+
     runs = list(AnalysisRun.objects.filter(status__in=AnalysisRun.RELEASED).select_related('period'))
     return max(runs, key=lambda r: (sort_key(r.period), r.version), default=None)
 
 
 def _only_released(rows, cutoff, period_field):
-    """
-    Keep only what an instructor may see: results made before the last official release, PLUS any result
-    about a period that release already covers. The second part matters when the administrator presses
-    "Regenerate": the saved rows are rewritten in place (new time stamp) while the run is still working or
-    if it fails, and without it the instructor's results would vanish.
-    Results about a NEWER period than the release stay hidden until the next official run.
-    """
+   
     if cutoff is None:
         return rows
     query = Q(generated_at__lte=cutoff) if period_field != 'notice' else Q(created_at__lte=cutoff)
@@ -57,13 +44,13 @@ def _only_released(rows, cutoff, period_field):
 
 
 def _newest_by_period(rows):
-    """Of several saved forecast rows, the one based on the newest period (rows without a period are oldest)."""
+   
     return max(rows, key=lambda r: (sort_key(r.based_on_period) if r.based_on_period_id else ('', '', -1),
                                     r.generated_at), default=None)
 
 
 def _forecast_block(instructor, cutoff=None):
-    """The instructor's newest saved forecast row. `cutoff`: ignore rows made after the last official release."""
+
     rows = ForecastResult.objects.filter(instructor=instructor).select_related('based_on_period')
     rows = _only_released(rows, cutoff, 'based_on_period')
     row = _newest_by_period(list(rows))
@@ -84,7 +71,7 @@ def _forecast_block(instructor, cutoff=None):
     chart = {
         'labels': [h['label'] for h in history] + [row.target_label or 'Next period'],
         'actual': [h['overall'] for h in history] + [None],
-        # the dashed line starts at the last REAL score so the eye can follow it
+    
         'predicted': [None] * (len(history) - 1) + [history[-1]['overall'] if history else None,
                                                     row.predicted_overall],
         'low': row.range_low, 'high': row.range_high,
@@ -102,7 +89,7 @@ def _forecast_block(instructor, cutoff=None):
 
 
 def _donut(positive, neutral, negative):
-    """CSS ring for the sentiment chart (no chart library needed, so it always draws)."""
+ 
     total = positive + neutral + negative
     if not total:
         return ''
@@ -113,7 +100,7 @@ def _donut(positive, neutral, negative):
 
 
 def _topic_rows(subthemes):
-    """Topics with a bar width that is relative to the biggest topic."""
+
     biggest = max((s['mentions'] for s in subthemes), default=1)
     return [{**s, 'width': max(8, round(s['mentions'] / biggest * 100))} for s in subthemes]
 
@@ -150,7 +137,7 @@ def _feedback_block(instructor, period, cutoff=None):
 
 
 def _suggestion_items(rows):
-    """Merge the rule rows and the AI rows of ONE instructor/period into one card per category."""
+
     rules = {r.category: r for r in rows if r.source == 'rule'}
     ai = {r.category: r for r in rows if r.source == 'ollama' and r.category != 'overall'}
     order = {'high': 0, 'medium': 1, 'low': 2, 'strength': 3}
@@ -184,6 +171,28 @@ def _suggestion_block(instructor, period, cutoff=None):
             'ai_count': sum(1 for i in items if i['ai'])}
 
 
+def _terms_block(instructor, cutoff=None, periods=None):
+    """Score, feedback summary and recommendations for EVERY term that has enough responses.
+
+    Newest term first. A term with fewer than conf.MIN_RESPONSES responses is not in the
+    series, so it is not listed (no analysis is made for it).
+    """
+    series, _quality = analyse_history(instructor) if periods is None else analyse_history(instructor, periods)
+    terms = []
+    for i, entry in enumerate(series):
+        previous = series[i - 1] if i >= 1 else None
+        terms.append({
+            'period': entry['period'], 'label': entry['label'],
+            'overall': entry['overall'], 'responses': entry['responses'],
+            'change': round(entry['overall'] - previous['overall'], 2) if previous else None,
+            'categories': [{'label': label, 'value': entry['categories'][f]} for f, label in CATEGORIES],
+            'feedback': _feedback_block(instructor, entry['period'], cutoff),
+            'suggestions': _suggestion_block(instructor, entry['period'], cutoff),
+        })
+    terms.reverse()
+    return terms
+
+
 def _latest_period(instructor, periods=None):
     for p in reversed(finished_periods() if periods is None else periods):
         if Evaluation.objects.filter(teacher=instructor, period=p).exists():
@@ -201,9 +210,7 @@ NOT_RELEASED_TEXT = ("The official AI analysis has not been generated yet by you
 
 
 def _not_included(block, release, instructor=None, period=None):
-    """
-    After an official analysis exists, a block can still be empty. Say the TRUE reason, not "not generated yet".
-    """
+ 
     if block.get('state') != 'not_generated':
         return block
     covered = period_label(release.period)
@@ -228,22 +235,17 @@ def _release_info(release):
 
 
 def _notices(instructor, cutoff):
-    """The instructor's own notices made by analyses that are already official (released)."""
+
     rows = list(_only_released(InstructorNotice.objects.filter(instructor=instructor), cutoff, 'notice')
                 .select_related('period')[:6])
     return {'items': rows, 'unread': sum(1 for r in rows if r.read_at is None)}
 
 
 def progress_chart(labels, values, live=None, forecast=None):
-    """
-    The teacher's "progress over time" line chart (drawn on the server, so it always shows).
-      labels, values : real scores of FINISHED periods, oldest first
-      live           : (label, value) the open period so far (dashed, not final)
-      forecast       : (label, value) the AI prediction (dashed, never mixed up with a real score)
-    """
+    
     labels = [_short_label(x) for x in labels]
     real = list(values)
-    extra = []                                    # dashed lines: start on the last real score
+    extra = []                        
     if live is not None:
         extra.append(('Now, so far (not final)', live))
     if forecast is not None:
@@ -264,17 +266,14 @@ def progress_chart(labels, values, live=None, forecast=None):
         series.append({'name': name, 'values': dashed, 'color': '#c9a227', 'dashed': True})
     chart = charts.line_chart(labels, series)
     if chart:
-        for line in chart['lines'][1:]:           # the first dot of a dashed line is the last REAL score
+        for line in chart['lines'][1:]:        
             if len(line['dots']) > 1 and n_real:
                 line['dots'] = line['dots'][1:]
     return chart
 
 
 def _teacher_ai(instructor):
-    """
-    The saved AI results of the teacher Dashboard. Own data only (the caller passes request.user).
-    Nothing is shown until the administrator has finished an official analysis.
-    """
+   
     base = {'error': False, 'min_periods': conf.MIN_PERIODS, 'min_responses': conf.MIN_RESPONSES}
     try:
         release = latest_release()
@@ -287,7 +286,7 @@ def _teacher_ai(instructor):
         latest = _latest_period(instructor)
 
         def guarded(name, make):
-            """One block that fails must not empty the others. The reason goes to the server log."""
+           
             try:
                 return make()
             except Exception:
@@ -310,18 +309,14 @@ def _teacher_ai(instructor):
 
 
 def _short_label(text):
-    """'Midterm · Second Semester, S.Y. 2024-2025' -> 'Midterm · 2nd Sem 24-25' (fits under a chart)."""
+
     text = (text or '').replace('First Semester', '1st Sem').replace('Second Semester', '2nd Sem')
     text = text.replace('same semester', 'same sem').replace('next semester', 'next sem')
     return re.sub(r',?\s*S\.Y\.\s*\d{2}(\d{2})-\d{2}(\d{2})', r' \1-\2', text)
 
 
 def teacher_dashboard_ai(instructor):
-    """
-    Everything the teacher Dashboard and Evaluation Results pages need from the AI (own data only, released
-    data only). Adds a server-drawn forecast chart (it always draws, no script needed) and the progress
-    towards the forecast ("2 of 4 finished periods").
-    """
+    
     ai = _teacher_ai(instructor)
     ai['forecast_chart'] = None
     try:
@@ -338,11 +333,30 @@ def teacher_dashboard_ai(instructor):
         c = fc['chart']
         ai['forecast_chart'] = progress_chart(c['labels'][:-1], [v for v in c['actual'][:-1]],
                                               forecast=(c['labels'][-1], c['predicted'][-1]))
+
+    # Personal performance line graph (real scores over time, with the AI forecast when there is one)
+    # and the feedback summary + recommendations of every term. Only released results are shown.
+    ai['performance_chart'] = None
+    ai['terms'] = []
+    try:
+        release = latest_release()
+        if release is not None:
+            periods = periods_up_to(release.period)
+            series, _quality = analyse_history(instructor, periods)
+            if len(series) >= 2:
+                forecast = None
+                if fc.get('state') == 'ok':
+                    forecast = (fc['chart']['labels'][-1], fc['chart']['predicted'][-1])
+                ai['performance_chart'] = progress_chart(
+                    [x['label'] for x in series], [x['overall'] for x in series], forecast=forecast)
+            ai['terms'] = _terms_block(instructor, release.finished_at, periods)
+    except Exception:
+        log.exception("Could not build the performance graph of instructor %s", instructor.pk)
     return ai
 
 
 def teacher_results_ai(instructor, period):
-    """AI sections for ONE finished period on the Evaluation Results page."""
+  
     try:
         release = latest_release()
         if release is None:
@@ -351,7 +365,7 @@ def teacher_results_ai(instructor, period):
         cutoff = release.finished_at
         suggestions = _suggestion_block(instructor, period, cutoff)
         if suggestions['state'] == 'not_generated' and not _is_latest(instructor, period):
-            suggestions = {'state': 'older_period'}      # suggestions are made for the newest period only
+            suggestions = {'state': 'older_period'}     
         return {
             'error': False, 'released': True,
             'feedback': _not_included(_feedback_block(instructor, period, cutoff), release, instructor, period),
@@ -361,12 +375,8 @@ def teacher_results_ai(instructor, period):
         log.exception("Could not read AI results")
         return {'error': True}
 
-
-# ─────────────────────────────────────────────
-# ADMIN: aggregate view (no student data, no comment text)
-# ─────────────────────────────────────────────
 def _cells(teacher_ids, periods):
-    """REAL average scores: {(teacher_id, period_id): {...}} (cells with too few answers are left out)."""
+
     fields = [f for f, _ in CATEGORIES]
     found = scoring.grouped(
         Evaluation.objects.filter(teacher_id__in=teacher_ids, period__in=periods), 'teacher_id', 'period_id')
@@ -385,7 +395,7 @@ def _mean(values):
 
 
 def admin_analytics():
-    """AI Overview: the big picture. Saved results and real averages only."""
+
     from users.models import User
 
     teachers = list(User.objects.filter(role='instructor', is_active=True)
@@ -394,14 +404,13 @@ def admin_analytics():
     cells = _cells([t.pk for t in teachers], periods)
     used = [p for p in periods if any(k[1] == p.pk for k in cells)]
 
-    # ---- department line chart (REAL overall average per period)
     dept_of = {t.pk: (t.department.name if t.department_id else 'No department') for t in teachers}
     names = sorted(set(dept_of.values()))
     series = []
     for name in names:
         values = [_mean([c['overall'] for (tid, pid), c in cells.items() if pid == p.pk and dept_of[tid] == name])
                   for p in used]
-        if any(v is not None for v in values):          # a department with no usable data is left out
+        if any(v is not None for v in values):      
             series.append({'name': name, 'values': values})
     trend_chart = charts.line_chart([charts.short_period(p) for p in used], series)
 
@@ -429,7 +438,6 @@ def admin_analytics():
         d['avg_last'] = round(d['sum_last'] / n, 2) if n else None
         d['change'] = round(d['avg_pred'] - d['avg_last'], 2) if n else None
 
-    # ---- comments and recommendations (saved results)
     newest = {}
     for r in FeedbackSummary.objects.filter(hidden=False, instructor__in=teachers).select_related('period'):
         cur = newest.get(r.instructor_id)
@@ -446,7 +454,7 @@ def admin_analytics():
     active = Alert.objects.filter(instructor__in=teachers)
     new_alerts = active.filter(status='new')
     top_alerts = list(new_alerts.select_related('instructor', 'instructor__department', 'period')
-                      .order_by('severity', '-created_at')[:6])       # 'high' sorts before 'medium'
+                      .order_by('severity', '-created_at')[:6])   
 
     done = latest_release()
     return {
@@ -468,18 +476,8 @@ def admin_analytics():
         'needs_attention': needs,
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN DASHBOARD: department trends + forecast (bar chart and line chart)
-# ─────────────────────────────────────────────
 def department_outlook(upto=None):
-    """
-    For the admin dashboard. Per department:
-      * REAL average score in each finished period (solid line)
-      * the AI forecast for the NEXT period (dashed line + a bar next to the last real score)
-    Only forecasts made from the newest finished period are used, so an old forecast is never shown
-    as if it were new. A department without forecasts simply has no dashed line.
-    """
+    
     from . import charts as _charts
     from .services import forecasting
     from users.models import User
@@ -547,17 +545,13 @@ def department_outlook(upto=None):
             'last_label': _charts.short_period(last)}
 
 
-# ─────────────────────────────────────────────
-# ADMIN: AI Overview (school level, one chosen period)
-# ─────────────────────────────────────────────
 ANALYSIS_STATES = {
     'not_generated': 'Not Yet Generated', 'processing': 'Processing', 'completed': 'Completed', 'failed': 'Failed',
 }
 
 
 def scope_period(filters):
-    """The period a page should show: the chosen one, else the newest finished period with answers
-    inside the chosen school year / semester. None when there is nothing to show."""
+
     if filters.period:
         return filters.period
     with_data = set(Evaluation.objects.values_list('period_id', flat=True).distinct())
@@ -566,7 +560,7 @@ def scope_period(filters):
 
 
 def analysis_state(period):
-    """Not Yet Generated / Processing / Completed / Failed for ONE period, plus the latest time."""
+    
     from .services import analysis
 
     analysis.mark_stale_runs()
@@ -580,7 +574,7 @@ def analysis_state(period):
         key, shown = 'processing', running
     elif released and runs[0].is_released:
         key, shown = 'completed', released
-    elif released:                                    # a newer run failed, an older one still stands
+    elif released:                                
         key, shown = 'failed', runs[0]
     else:
         key, shown = 'failed', runs[0]
@@ -596,7 +590,7 @@ def analysis_state(period):
 
 
 def _school_scores(periods):
-    """{period_id: {'n', 'overall', categories...}} for ALL instructors together (response-weighted)."""
+  
     fields = [f for f, _ in CATEGORIES]
     found = scoring.grouped(Evaluation.objects.filter(period__in=periods, teacher__role='instructor'), 'period_id')
     out = {}
@@ -614,7 +608,7 @@ def _bar_rows(labels_values, scale=5.0):
 
 
 def overview_page(filters):
-    """School-level AI Overview for ONE period. Reads saved results and real averages only."""
+
     from users import dashboard_data
     from users.models import User
     from .services import forecasting
@@ -632,7 +626,6 @@ def overview_page(filters):
     used = [p for p in periods if p.pk in scores]
     state = analysis_state(period)
 
-    # ---- forecast of the NEXT period: from SAVED instructor forecasts made from this period
     saved = {}
     for row in ForecastResult.objects.filter(instructor__in=teachers, based_on_period=period):
         saved.setdefault(row.instructor_id, []).append(row)
@@ -663,7 +656,6 @@ def overview_page(filters):
             direction=('steady' if last is None or abs(predicted - last) < conf.STEADY_BAND
                        else ('up' if predicted > last else 'down')))
 
-    # ---- school trend line (real, solid) + forecast (dashed)
     labels = [charts.short_period(p) for p in used]
     real = [round(scores[p.pk]['overall'], 2) for p in used]
     lines = [{'name': 'School average (real)', 'values': real, 'color': '#1b2f6b'}]
@@ -678,7 +670,6 @@ def overview_page(filters):
                       'values': [None] * (len(real) - 1) + [real[-1], forecast['average']]})
     school_chart = charts.line_chart(labels, lines) if used else None
 
-    # ---- category bars (this period and the one before)
     this = scores.get(period.pk)
     prev_period = used[-2] if len(used) >= 2 and used[-1].pk == period.pk else None
     prev = scores.get(prev_period.pk) if prev_period else None
@@ -690,7 +681,7 @@ def overview_page(filters):
                                   'before_w': round(prev[f] / 5 * 100, 1) if prev else 0,
                                   'change': round(this[f] - prev[f], 2) if prev else None})
 
-    # ---- department bars (real score of this period)
+
     dept_of = {t.pk: (t.department.name if t.department_id else 'No department') for t in teachers}
     cells = _cells(list(dept_of), [period])
     dept_bars = []
@@ -700,7 +691,7 @@ def overview_page(filters):
             dept_bars.append({'label': name, 'value': round(sum(vals) / len(vals), 2), 'instructors': len(vals),
                               'width': round(sum(vals) / len(vals) / 5 * 100, 1)})
 
-    # ---- feedback numbers (counts only) and the saved school text
+
     rows = list(FeedbackSummary.objects.filter(period=period, hidden=False))
     pos, neu, neg = (sum(r.positive for r in rows), sum(r.neutral for r in rows), sum(r.negative for r in rows))
     total_c = pos + neu + neg
@@ -711,7 +702,6 @@ def overview_page(filters):
                 'negative_pct': round(neg / total_c * 100) if total_c else 0}
     insight = SchoolInsight.objects.filter(period=period).first()
 
-    # ---- alerts that need attention in this period
     open_alerts = list(Alert.objects.filter(period=period).exclude(status='resolved')
                        .select_related('instructor', 'instructor__department').order_by('severity', '-created_at'))
     by_pk = {t.pk: t for t in teachers}
@@ -731,22 +721,18 @@ def overview_page(filters):
         'previous_label': period_label(prev_period) if prev_period else '',
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN: Performance Forecasting page
-# ─────────────────────────────────────────────
 FORECAST_PAGE_SIZE = 15
-FORECAST_CHART_MAX = 25      # the bar chart stays readable
+FORECAST_CHART_MAX = 25     
 
 
 def _in_term(row, term):
-    """True when the forecast was made from a period of the chosen school year + semester."""
+  
     period = row.based_on_period
     return period is not None and f"{period.school_year}|{period.semester}" == term
 
 
 def _forecast_row(teacher, fc):
-    """One table row. `fc` is the newest saved ForecastResult of this instructor (any status) or None."""
+    
     department = teacher.department.name if teacher.department_id else 'No department'
     base = {'teacher': teacher, 'name': f"{teacher.last_name}, {teacher.first_name}", 'department': department}
 
@@ -781,8 +767,7 @@ def _forecast_row(teacher, fc):
 
 
 def _detail_chart(fc):
-    """Real vs predicted for ONE instructor. Predicted values for past periods come from the
-    walk-forward test (each one made using only the periods before it)."""
+    
     history = fc.history or []
     tested = {b['label']: b['predicted'] for b in (fc.backtest or [])}
     labels = [h['label'] for h in history] + [fc.target_label or 'Next period']
@@ -796,7 +781,7 @@ def _detail_chart(fc):
 
 
 def forecast_page(filters, page=1):
-    """Everything the Performance Forecasting page needs. Reads SAVED results only."""
+
     teachers = list(filtered_instructors(filters))
 
     saved = list(
@@ -811,7 +796,6 @@ def forecast_page(filters, page=1):
             continue
         grouped.setdefault(row.instructor_id, []).append(row)
 
-    # one row per instructor: the saved result based on the newest period (any status)
     rows = [_forecast_row(t, _newest_by_period(grouped.get(t.pk, []))) for t in teachers]
     ok_rows = [r for r in rows if r['state'] == 'ok']
 
@@ -833,7 +817,7 @@ def forecast_page(filters, page=1):
                       'has_backtest': bool(fc.backtest)}
         else:
             detail = {'row': mine, 'chart': None}
-            if mine and mine['state'] == 'baseline':       # show the one real score we do have
+            if mine and mine['state'] == 'baseline':    
                 detail['history'] = (mine['fc'].history or [])
 
     pager = Paginator(rows, FORECAST_PAGE_SIZE).get_page(page)
@@ -855,12 +839,8 @@ def forecast_page(filters, page=1):
         'min_periods': conf.MIN_PERIODS, 'min_responses': conf.MIN_RESPONSES,
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN: the "Generate AI Analysis" panel (status, progress, versions)
-# ─────────────────────────────────────────────
 def run_summary(run):
-    """A small, safe dictionary about one run (no student data). Also used for the progress JSON."""
+
     return {
         'id': run.pk, 'version': run.version, 'period_id': run.period_id,
         'period_label': period_label(run.period),
@@ -875,13 +855,13 @@ def run_summary(run):
 
 
 def generate_panel(selected_period_id=None):
-    """Everything the Generate panel needs. Reads only; it never starts a run."""
+  
     from django.utils import timezone
     from .services import analysis
 
     analysis.mark_stale_runs()
     runs = list(AnalysisRun.objects.select_related('period').order_by('-started_at')[:30])
-    newest_run = {}                                   # newest run of each period
+    newest_run = {}                              
     for r in runs:
         if r.period_id not in newest_run or r.version > newest_run[r.period_id].version:
             newest_run[r.period_id] = r
@@ -892,7 +872,7 @@ def generate_panel(selected_period_id=None):
 
     with_data = set(Evaluation.objects.values_list('period_id', flat=True).distinct())
     options = []
-    for period in reversed(finished_periods()):       # newest first
+    for period in reversed(finished_periods()):  
         if period.pk not in with_data:
             continue
         done = released.get(period.pk)
@@ -928,10 +908,6 @@ def generate_panel(selected_period_id=None):
         'has_periods': bool(options),
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN: Student Feedback Analysis page (instructor level; never single comments)
-# ─────────────────────────────────────────────
 FEEDBACK_PAGE_SIZE = 10
 TONES = {'negative': 'Mostly negative', 'positive': 'Mostly positive'}
 SOURCES = {'ollama': 'AI-written (Ollama)', 'rule': 'Rule-based'}
@@ -954,14 +930,7 @@ ANON_COMMENT_LIMIT = 25
 
 
 def anonymous_comments(instructor, period):
-    """
-    The real student comments of one instructor in one period, made anonymous:
-      * no student name, no date, no order of arrival (sorted by a hash, so it looks shuffled but stays stable)
-      * e-mails, links, phone numbers and @handles removed
-      * empty / junk comments left out, and at most ANON_COMMENT_LIMIT shown
-    The caller must only use this when the comment summary of that instructor is NOT hidden
-    (enough students and comments), so one student cannot be recognised.
-    """
+    
     import hashlib
 
     from .services import ollama, sentiment
@@ -984,7 +953,7 @@ def feedback_page(filters, tone='', source='', page=1):
     if not filters.period:
         rows = [r for r in rows if filters.matches(r.period)]
     newest = _newest_summary_per_instructor(rows, filters.period)
-    written_total = sum(r.n_comments for r in newest.values())          # every student who wrote something
+    written_total = sum(r.n_comments for r in newest.values())     
     hidden_reasons = sorted({r.hidden_reason for r in newest.values() if r.hidden and r.hidden_reason})
 
     visible, hidden = [], 0
@@ -1039,8 +1008,6 @@ def feedback_page(filters, tone='', source='', page=1):
     topics = sorted(topic_counts.values(), key=lambda c: (-c['mentions'], c['key']))
 
     pager = Paginator(visible, FEEDBACK_PAGE_SIZE).get_page(page)
-
-    # actual student comments (anonymous), only for ONE chosen instructor whose summary is not hidden
     raw = None
     if filters.instructor:
         mine = newest.get(filters.instructor.pk)
@@ -1052,7 +1019,6 @@ def feedback_page(filters, tone='', source='', page=1):
             raw = {'state': 'ok', 'period_label': period_label(mine.period),
                    'comments': anonymous_comments(filters.instructor, mine.period)}
 
-    # AI suggestions for the same filters (top items; the full list is on its own page)
     sugg = recommendations_page(filters)
     top_suggestions = [c for c in sugg['pager'].object_list if c['priority'] in ('high', 'medium')][:8]
 
@@ -1077,9 +1043,6 @@ def feedback_page(filters, tone='', source='', page=1):
     }
 
 
-# ─────────────────────────────────────────────
-# ADMIN: Recommendations page
-# ─────────────────────────────────────────────
 RECOMMENDATION_PAGE_SIZE = 12
 PRIORITIES = {'high': 'Needs attention', 'medium': 'Can improve', 'low': 'Small idea', 'strength': 'Strength'}
 
@@ -1097,7 +1060,6 @@ def recommendations_page(filters, priority='', category='', source='', page=1):
     if filters.period:
         rows = [r for r in rows if r.period_id == filters.period.pk]
 
-    # one period per instructor: the newest that has suggestions
     newest_period = {}
     for r in rows:
         cur = newest_period.get(r.instructor_id)
@@ -1161,10 +1123,6 @@ def recommendations_page(filters, priority='', category='', source='', page=1):
         },
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN: Performance Trends page (REAL scores only, nothing predicted)
-# ─────────────────────────────────────────────
 METRICS = [('overall', 'Overall score')] + list(CATEGORIES)
 
 
@@ -1172,7 +1130,7 @@ TREND_PAGE_SIZE = 10
 
 
 def _forecast_short_label(last):
-    """Short x-axis label of the next period, e.g. 'Prelims · 2nd Sem 26-27 (forecast)'."""
+
     from .services import forecasting
     nxt = forecasting.next_period_info(last)
     years = str(nxt['school_year']).split('-')
@@ -1192,14 +1150,7 @@ def _trend_word(change):
 
 
 def trends_page(filters, metric='overall', page=1):
-    """
-    Admin "AI Performance Trends". REAL scores and AI forecasts are always kept apart:
-      * `rows`            one row per instructor: real scores of the shown period + the saved AI forecast
-      * `history_chart`   solid line = real scores, dashed line = AI forecast (only when one is saved)
-      * `radar`           the five categories (this scope vs the school)
-      * `dept_compare`    instructors inside each department      * `dept_bars`  department vs department
-    A forecast is shown only when it was made from the shown period. Nothing is estimated here.
-    """
+    
     from .services.data import periods_up_to
 
     metric = metric if metric in dict(METRICS) else 'overall'
@@ -1207,7 +1158,7 @@ def trends_page(filters, metric='overall', page=1):
     by_id = {t.pk: t for t in teachers}
     dept_of = {t.pk: (t.department.name if t.department_id else 'No department') for t in teachers}
 
-    if filters.period:                                    # history up to the chosen period
+    if filters.period:                    
         periods = periods_up_to(filters.period)
     else:
         periods = [p for p in finished_periods() if filters.matches(p)]
@@ -1216,7 +1167,6 @@ def trends_page(filters, metric='overall', page=1):
     labels = [charts.short_period(p) for p in used]
     shown = filters.period if (filters.period and filters.period in used) else (used[-1] if used else None)
 
-    # ----- chart 1 and 2 (kept from before): categories over time, departments over time
     cat_series = [{'name': label, 'values': [
         _mean([c[f] for (tid, pid), c in cells.items() if pid == p.pk]) for p in used]} for f, label in CATEGORIES]
     cat_series.insert(0, {'name': 'Overall', 'values': [
@@ -1228,7 +1178,6 @@ def trends_page(filters, metric='overall', page=1):
         if any(v is not None for v in values):
             dept_series.append({'name': name, 'values': values})
 
-    # ----- who improved / declined (last two usable periods of every instructor)
     moves = []
     for t in teachers:
         mine = sorted([(sort_key(p), p, cells[(t.pk, p.pk)]) for p in used if (t.pk, p.pk) in cells],
@@ -1246,7 +1195,6 @@ def trends_page(filters, metric='overall', page=1):
     last_avg = cat_series[0]['values'][-1] if used else None
     prev_avg = cat_series[0]['values'][-2] if len(used) >= 2 else None
 
-    # ----- saved AI forecasts that were made from the SHOWN period
     forecasts = {}
     if shown is not None:
         grouped = {}
@@ -1257,7 +1205,6 @@ def trends_page(filters, metric='overall', page=1):
             if newest is not None and newest.based_on_period_id == shown.pk:
                 forecasts[tid] = newest
 
-    # ----- the table: one row per instructor for the shown period
     rows, skipped = [], 0
     for t in teachers:
         cell = cells.get((t.pk, shown.pk)) if shown else None
@@ -1292,7 +1239,6 @@ def trends_page(filters, metric='overall', page=1):
     rows.sort(key=lambda r: (-r['overall'], r['name']))
     pager = Paginator(rows, TREND_PAGE_SIZE).get_page(page)
 
-    # ----- real vs forecast line chart (one instructor, or the average of everybody shown)
     history_chart = None
     if used:
         f_label = _forecast_short_label(used[-1]) if shown == used[-1] else None
@@ -1308,7 +1254,6 @@ def trends_page(filters, metric='overall', page=1):
             series.append({'name': 'AI forecast', 'values': dashed, 'color': charts.PALETTE[1], 'dashed': True})
         history_chart = charts.line_chart(chart_labels, series)
 
-    # ----- radar: this scope vs the whole school, in the shown period
     radar = None
     if shown is not None and rows:
         mine = [cells[(r['teacher'].pk, shown.pk)] for r in rows]
@@ -1324,7 +1269,6 @@ def trends_page(filters, metric='overall', page=1):
                            'color': charts.PALETTE[1], 'dashed': True})
         radar = charts.radar_chart(axes, series)
 
-    # ----- comparisons inside each department, and department vs department
     dept_compare, dept_bars = [], []
     for name in sorted({r['department'] for r in rows}):
         inside = [r for r in rows if r['department'] == name]
@@ -1339,7 +1283,6 @@ def trends_page(filters, metric='overall', page=1):
                           'instructors': len(values)})
     dept_bars.sort(key=lambda d: -d['value'])
 
-    # ----- detailed forecast of ONE instructor (the same detail as the forecasting page)
     detail = None
     if filters.instructor:
         detail = forecast_page(filters)['detail']
@@ -1370,10 +1313,6 @@ def trends_page(filters, metric='overall', page=1):
         'forecast_ready': bool(forecasts), 'min_periods': conf.MIN_PERIODS, 'min_responses': conf.MIN_RESPONSES,
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN: Performance Alerts page
-# ─────────────────────────────────────────────
 ALERT_PAGE_SIZE = 10
 ALERT_STATUS = {'new': 'New', 'reviewed': 'Reviewed', 'resolved': 'Resolved'}
 ALERT_SEVERITY = {'high': 'High', 'medium': 'Medium', 'low': 'Low'}
@@ -1383,7 +1322,7 @@ ALERT_KINDS = dict(Alert.KIND_CHOICES)
 
 
 def alert_support(alert):
-    """The real numbers behind an alert as plain (label, value) pairs for the page."""
+
     e = alert.evidence or {}
     rows = []
     names = {'overall': 'Overall score', 'limit': 'Limit', 'responses': 'Evaluations', 'from': 'Score before',
@@ -1419,7 +1358,7 @@ def alerts_page(filters, status='', severity='', kind='', page=1):
 
     counts = {k: base.filter(status=k).count() for k in ALERT_STATUS}
     shown = base.filter(status=status) if status else base
-    shown = sorted(shown.order_by('-created_at'),                          # new first, then high first
+    shown = sorted(shown.order_by('-created_at'),                       
                    key=lambda a: (STATUS_ORDER.get(a.status, 9), SEVERITY_ORDER.get(a.severity, 9)))
     pager = Paginator(shown, ALERT_PAGE_SIZE).get_page(page)
     for a in shown:
@@ -1429,7 +1368,6 @@ def alerts_page(filters, status='', severity='', kind='', page=1):
         a.period_text = period_label(a.period)
         a.support = alert_support(a)
 
-    # instructors that need attention, grouped by department (open alerts only)
     open_alerts = list(base.exclude(status='resolved'))
     shown_period = filters.period or (max((a.period for a in open_alerts), key=sort_key) if open_alerts else None)
     groups = {}
@@ -1488,10 +1426,6 @@ def alerts_page(filters, status='', severity='', kind='', page=1):
         'settings': AlertSettings.get(),
     }
 
-
-# ─────────────────────────────────────────────
-# ADMIN: one instructor, everything together
-# ─────────────────────────────────────────────
 def instructor_detail(teacher):
     series, quality = analyse_history(teacher)
     labels = [charts.short_period(x['period']) for x in series]
@@ -1519,6 +1453,7 @@ def instructor_detail(teacher):
         'label': period_label(period) if period else '',
         'feedback': _feedback_block(teacher, period) if period else {'state': 'no_period'},
         'suggestions': _suggestion_block(teacher, period) if period else {'state': 'no_period'},
+        'terms': _terms_block(teacher),
         'alerts': list(Alert.objects.filter(instructor=teacher).select_related('period')
                        .order_by('status', 'severity', '-created_at')),
         'min_responses': conf.MIN_RESPONSES,

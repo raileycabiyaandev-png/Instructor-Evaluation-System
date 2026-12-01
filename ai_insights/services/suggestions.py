@@ -26,7 +26,6 @@ from .. import conf
 from .data import CATEGORIES
 from .themes import TOPIC_BY_KEY
 
-# Used only when a category needs attention but the comments gave no clear topic.
 FALLBACK_ACTION = {
     'teaching_competence': "Ask your students in a short anonymous poll which part of your lessons is hardest to follow.",
     'communication_clarity': "Ask your students in a short anonymous poll when it is hard to ask you a question.",
@@ -35,7 +34,6 @@ FALLBACK_ACTION = {
     'student_engagement_support': "Ask your students in a short anonymous poll which activity they enjoyed most and which one least.",
 }
 
-# Kept for older code and tests that import it.
 ACTIONS = {key: [text] for key, text in FALLBACK_ACTION.items()}
 
 
@@ -49,8 +47,7 @@ def _topics_for(field, subthemes):
 
 
 def _pick(seed, key, options):
-    """Pick one wording. Same seed + key = same wording; other instructors, periods or categories get
-    other wording, so the suggestions do not all read like copies of each other."""
+    
     return options[int(hashlib.sha256(f"{seed}|{key}".encode()).hexdigest()[:8], 16) % len(options)]
 
 
@@ -59,13 +56,7 @@ def _count_text(n):
 
 
 def build_rule_suggestions(latest, previous=None, forecast=None, themes=None, subthemes=None, seed=''):
-    """
-    latest / previous: rows from data.instructor_series() (previous may be None).
-    forecast: the dict from forecasting.make_forecast() (may be None or not 'ok').
-    themes: list from themes.find_themes() (may be empty).
-    subthemes: list from themes.find_subtopics() (may be empty).
-    Returns a list of plain dicts, one per category (always all five).
-    """
+    
     scores = latest["categories"]
     lowest_field = min(scores, key=scores.get)
     best_field = max(scores, key=scores.get)
@@ -111,7 +102,6 @@ def build_rule_suggestions(latest, previous=None, forecast=None, themes=None, su
             if reasons:
                 priority = 'medium'
 
-        # ---- the headline sentence: real numbers only (the wording changes with the seed)
         moved = ''
         if change is not None and change != 0:
             moved = f" ({'up' if change > 0 else 'down'} {abs(change)} since the last period)"
@@ -123,7 +113,6 @@ def build_rule_suggestions(latest, previous=None, forecast=None, themes=None, su
         if priority != 'strength' and field != best_field and gap_to_best >= 0.2:
             head += f" That is {gap_to_best} below your best category, {labels[best_field]}."
 
-        # ---- the steps: one for every REAL problem topic
         actions = [
             {'topic': p['label'], 'mentions': p['mentions'],
              'text': TOPIC_BY_KEY[p['key']]['action'] if p['key'] in TOPIC_BY_KEY else ''}

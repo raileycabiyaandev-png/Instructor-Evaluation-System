@@ -1,9 +1,14 @@
 # ai_insights/services/pipeline.py
 #
-# The ONE place where AI work is done and SAVED.
-# It is called by the management command and by the admin "Refresh" button.
-# It is NEVER called while a student submits an evaluation or while a page loads.
-
+# What changed in this version (v4):
+#   * Feedback summary AND recommendations are now made for EVERY term (period) that has
+#     at least conf.MIN_RESPONSES student responses, not only the latest one.
+#   * AI-written text (Ollama) is now made for every term, not only the latest one.
+#   * Each summary now also receives the real score facts of that term (overall, change,
+#     best and weakest category), so the text is more detailed and can be checked.
+#   * FEEDBACK_ENGINE / SUGGESTION_ENGINE were raised to v4. This changes the "fingerprint",
+#     so the old saved results are treated as out of date and are REGENERATED over the same
+#     rows. No data is deleted and no migration is needed.
 import logging
 
 from django.db import transaction
@@ -21,22 +26,15 @@ from .suggestions import build_rule_suggestions
 
 log = logging.getLogger(__name__)
 
-# Change this when the comment/topic method changes, so old saved summaries are made again.
-FEEDBACK_ENGINE = 'feedback-v3'
-SUGGESTION_ENGINE = 'suggest-v3'
+FEEDBACK_ENGINE = 'feedback-v4'
+SUGGESTION_ENGINE = 'suggest-v4'
 
 
 # ─────────────────────────────────────────────
-# 1. FORECAST
+# 1. FORECAST  (unchanged)
 # ─────────────────────────────────────────────
 def run_forecast(instructor, series, quality=None, target_period=None, force=False):
-    """
-    Save the forecast of ONE instructor for ONE period (always one row per instructor per period).
-    `target_period`: the period the administrator chose. The forecast must be based on exactly that
-    period; if the instructor has no usable data in it (for example fewer than 3 responses), a clear
-    'not enough data' row is saved instead of silently using an older period.
-    Returns 'created', 'skipped' or 'error'.
-    """
+
     quality = quality or {}
     key_period = target_period or (series[-1]["period"] if series else None)
     mismatch = bool(target_period) and (not series or series[-1]["period"].pk != target_period.pk)
@@ -57,7 +55,7 @@ def run_forecast(instructor, series, quality=None, target_period=None, force=Fal
                 f"responses for this instructor, so it cannot be used. No forecast was made from it.")
         else:
             result = forecasting.make_forecast(series, quality)
-    except Exception as exc:                       # never break the whole run
+    except Exception as exc:
         log.exception("Forecast failed for instructor %s", instructor.pk)
         result = dict(status='error', message=f"The forecast could not be made ({type(exc).__name__}).",
                       history=[], periods_used=len(series), library_version='', data_quality=quality)
@@ -86,7 +84,7 @@ def run_forecast(instructor, series, quality=None, target_period=None, force=Fal
         generated_at=timezone.now(),
     )
     with transaction.atomic():
-        if key_period is None:                      # no period at all: keep a single "nothing yet" row
+        if key_period is None:
             ForecastResult.objects.filter(instructor=instructor, based_on_period=None).delete()
             ForecastResult.objects.create(instructor=instructor, based_on_period=None, **fields)
         else:
@@ -96,10 +94,10 @@ def run_forecast(instructor, series, quality=None, target_period=None, force=Fal
 
 
 # ─────────────────────────────────────────────
-# 2. SENTIMENT + FEEDBACK SUMMARY (per finished period)
+# 2. FEEDBACK SUMMARY  (one per instructor per term)
 # ─────────────────────────────────────────────
 def _comments_of(instructor, period):
-    """[(evaluation_id, cleaned_text)] for usable comments, and the count of skipped ones."""
+
     rows = (
         Evaluation.objects.filter(teacher=instructor, period=period)
         .exclude(comment='').values_list('id', 'comment')
@@ -114,13 +112,72 @@ def _comments_of(instructor, period):
     return usable, skipped
 
 
-def run_feedback(instructor, period, n_responses, use_llm=False, force=False):
-    """Analyse comments of ONE finished period and save the summary. Returns a short status word."""
+def score_sentence(scores):
+    """One plain sentence about the real score of this term (used in the rule-based text)."""
+    if not scores or not scores.get('current'):
+        return ''
+    cur, prev = scores['current'], scores.get('previous')
+    text = f"The overall score for this term was {cur['overall']:.2f} out of 5"
+    if prev:
+        diff = cur['overall'] - prev['overall']
+        if abs(diff) < 0.005:
+            text += f", the same as the term before ({prev['overall']:.2f})"
+        else:
+            word = 'up' if diff > 0 else 'down'
+            text += f", {word} {abs(diff):.2f} from the term before ({prev['overall']:.2f})"
+    return text + "."
+
+
+def score_lines(scores):
+    """Fact lines about the real scores of this term. They are given to the AI and to the checker."""
+    if not scores or not scores.get('current'):
+        return []
+    cur, prev = scores['current'], scores.get('previous')
+    lines = [f"Overall score this term: {cur['overall']:.2f} out of 5."]
+    if prev:
+        diff = cur['overall'] - prev['overall']
+        lines.append(f"Overall score in the term before ({prev['label']}): {prev['overall']:.2f}.")
+        if abs(diff) < 0.005:
+            lines.append("The overall score did not change from the term before.")
+        else:
+            lines.append(f"The overall score went {'up' if diff > 0 else 'down'} by {abs(diff):.2f} points.")
+
+    rated = []
+    for field, label in CATEGORIES:
+        value = (cur.get('categories') or {}).get(field)
+        if value is None:
+            continue
+        rated.append((label, value))
+        line = f"Category score '{label}': {value:.2f}."
+        if prev and (prev.get('categories') or {}).get(field) is not None:
+            d = value - prev['categories'][field]
+            if abs(d) >= 0.005:
+                line += f" {'Up' if d > 0 else 'Down'} {abs(d):.2f} from the term before."
+        lines.append(line)
+    if rated:
+        best = max(rated, key=lambda r: r[1])
+        weakest = min(rated, key=lambda r: r[1])
+        lines.append(f"Highest rated category: '{best[0]}' ({best[1]:.2f}).")
+        if weakest[0] != best[0]:
+            lines.append(f"Lowest rated category: '{weakest[0]}' ({weakest[1]:.2f}).")
+    return lines
+
+
+def _score_key(scores):
+    """Small value used in the fingerprint, so a changed score regenerates the summary."""
+    if not scores or not scores.get('current'):
+        return None
+    cur, prev = scores['current'], scores.get('previous')
+    return [round(cur['overall'], 3), round(prev['overall'], 3) if prev else None]
+
+
+def run_feedback(instructor, period, n_responses, use_llm=False, force=False, scores=None):
+
     model_name = conf.sentiment_model_name()
     base = dict(instructor=instructor, period=period)
     values = dict(n_responses=n_responses, generated_at=timezone.now(), sentiment_model=model_name)
 
-    # Privacy rule 1: too few students -> do not analyse or show anything
+    # Rule: fewer than MIN_RESPONSES students -> nothing is analysed or shown.
     if n_responses < conf.MIN_RESPONSES:
         FeedbackSummary.objects.update_or_create(**base, defaults=dict(
             **values, hidden=True, n_comments=0, n_analyzed=0, n_skipped=0,
@@ -134,14 +191,14 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False):
     usable, skipped = _comments_of(instructor, period)
     n_comments = len(usable) + skipped
     fingerprint = hash_of([e for e, _ in usable], skipped, model_name, n_responses,
-                          use_llm, conf.ollama_model() if use_llm else '', FEEDBACK_ENGINE)
+                          use_llm, conf.ollama_model() if use_llm else '', FEEDBACK_ENGINE,
+                          _score_key(scores))
 
     existing = FeedbackSummary.objects.filter(**base).first()
     llm_done = (not use_llm) or (existing is not None and existing.summary_source == 'ollama')
     if existing and existing.input_hash == fingerprint and llm_done and not force:
-        return 'skipped'          # same data and nothing new to do
+        return 'skipped'
 
-    # Privacy rule 2: too few usable comments -> show nothing
     if len(usable) < conf.MIN_COMMENTS:
         FeedbackSummary.objects.update_or_create(**base, defaults=dict(
             **values, hidden=True, n_comments=n_comments, n_analyzed=0, n_skipped=skipped,
@@ -152,7 +209,6 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False):
         ))
         return 'too_few_comments'
 
-    # Run the model only for comments that have no saved result yet (no repeated inference)
     saved = {s.evaluation_id: s for s in CommentSentiment.objects.filter(
         evaluation_id__in=[e for e, _ in usable], model_name=model_name)}
     todo = [(e, t) for e, t in usable if e not in saved]
@@ -173,7 +229,7 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False):
             **values, hidden=True, n_comments=n_comments, n_analyzed=0, n_skipped=skipped,
             positive=0, neutral=0, negative=0, themes=[], subthemes=[], positive_points=[], negative_points=[],
             summary_text='', summary_source='rule', llm_model='',
-            hidden_reason=str(exc), input_hash='',          # '' = try again next run
+            hidden_reason=str(exc), input_hash='',
         ))
         return 'model_unavailable'
 
@@ -183,14 +239,15 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False):
     subs = themes.find_subtopics(pairs)
     counts = {k: labels.count(k) for k in ('positive', 'neutral', 'negative')}
 
-    # Rule-based version first (always available), then the AI version if Ollama is used and passes the checks.
-    text, source, llm_model = rule_summary_text(len(usable), counts, found, subs,
-                                                 seed=f"{instructor.pk}-{period.pk}"), 'rule', ''
+    text, source, llm_model = rule_summary_text(
+        len(usable), counts, found, subs, seed=f"{instructor.pk}-{period.pk}",
+        score_line=score_sentence(scores)), 'rule', ''
     positive_points, negative_points = rule_points(subs)
     if use_llm:
-        facts = summary_facts(period_label(period), n_responses, len(usable), counts, found, subs)
+        facts = summary_facts(period_label(period), n_responses, len(usable), counts, found, subs,
+                              extra_lines=score_lines(scores))
         try:
-            written = ollama.summarize_comments([t for _, t in usable], facts)
+            written = ollama.summarize_comments([t for _, t in usable], facts, labels=labels)
             text, source, llm_model = written['summary'], 'ollama', conf.ollama_model()
             positive_points, negative_points = written['positive_points'], written['negative_points']
         except ollama.OllamaUnavailable as exc:
@@ -206,15 +263,14 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False):
 
 
 def rule_points(subs):
-    """What students liked / want improved, from the REAL topics found (used when Ollama is not used)."""
+
     liked = [f"{s['label']} ({s['mentions']} comments)" for s in subs if s['tone'] == 'praise'][:5]
     improve = [f"{s['label']} ({s['mentions']} comments)" for s in subs if s['tone'] == 'problem'][:5]
     return liked, improve
 
 
 def _pick(seed, key, options):
-    """Choose one wording from `options`. The same seed gives the same wording every time, but
-    different instructors / periods / places get different wording, so texts do not all look alike."""
+
     return options[int(hash_of(str(seed), key)[:8], 16) % len(options)]
 
 
@@ -223,11 +279,8 @@ def _join(items):
     return items[0] if len(items) == 1 else ', '.join(items[:-1]) + ' and ' + items[-1]
 
 
-def rule_summary_text(n_analyzed, counts, found, subs=None, seed=''):
-    """
-    The comment summary when Ollama is not used (or its answer was rejected): 4 to 5 sentences made
-    ONLY from the real counts and the real topics. The wording changes with `seed`.
-    """
+def rule_summary_text(n_analyzed, counts, found, subs=None, seed='', score_line=''):
+
     pos, neu, neg = counts['positive'], counts['neutral'], counts['negative']
     total = max(1, pos + neu + neg)
     problems = [s for s in (subs or []) if s['tone'] == 'problem']
@@ -250,6 +303,8 @@ def rule_summary_text(n_analyzed, counts, found, subs=None, seed=''):
             "The comments are balanced between what works and what could be better."])
 
     parts = [tone, f"Of {n_analyzed} usable comments, {pos} were positive, {neu} neutral and {neg} negative."]
+    if score_line:
+        parts.append(score_line)
 
     if praise:
         names = _join(f"{s['label'].lower()} ({s['mentions']})" for s in praise[:3])
@@ -284,7 +339,7 @@ def rule_summary_text(n_analyzed, counts, found, subs=None, seed=''):
     return " ".join(parts)
 
 
-def summary_facts(label, n_responses, n_analyzed, counts, found, subs=None):
+def summary_facts(label, n_responses, n_analyzed, counts, found, subs=None, extra_lines=None):
     lines = [
         f"Period: {label}.",
         f"Students who evaluated: {n_responses}.",
@@ -293,22 +348,30 @@ def summary_facts(label, n_responses, n_analyzed, counts, found, subs=None):
         f"Neutral comments: {counts['neutral']}.",
         f"Negative comments: {counts['negative']}.",
     ]
+    lines.extend(extra_lines or [])
     for t in found[:5]:
         lines.append(f"Category '{t['label']}': {t['mentions']} comments "
                      f"({t['positive']} positive, {t['negative']} negative).")
     for s in (subs or [])[:8]:
         kind = 'students want this improved' if s['tone'] == 'problem' else 'students like this'
         lines.append(f"Topic '{s['label']}' ({kind}): {s['mentions']} comments.")
-    lines.append("Task: summarise what students said, what they liked and what they want improved. No names.")
+    lines.append("Task: write a detailed summary of what students said: the general mood, what they liked, "
+                 "what they want improved, and how this fits the scores. No names.")
     return "\n".join(lines)
 
 
 # ─────────────────────────────────────────────
-# 3. SUGGESTIONS (for the latest finished period)
+# 3. SUGGESTIONS  (one set per instructor per term)
 # ─────────────────────────────────────────────
-def run_suggestions(instructor, series, forecast_row, summary, use_llm=False, force=False):
-    latest = series[-1]
-    previous = series[-2] if len(series) >= 2 else None
+def run_suggestions(instructor, series, forecast_row, summary, use_llm=False, force=False, index=None):
+    """Make the recommendations for ONE term of the series.
+
+    index = position of the term inside `series` (default: the latest term).
+    forecast_row should be given only for the latest term (a forecast looks to the NEXT term).
+    """
+    index = len(series) - 1 if index is None else index
+    latest = series[index]
+    previous = series[index - 1] if index >= 1 else None
 
     forecast_dict = None
     if forecast_row is not None and forecast_row.status == 'ok':
@@ -335,21 +398,20 @@ def run_suggestions(instructor, series, forecast_row, summary, use_llm=False, fo
     already = Suggestion.objects.filter(instructor=instructor, period=period, source='ollama')
 
     if not use_llm:
-        # AI texts written for DIFFERENT facts would not match the new rule text: remove them.
         for old in already:
             if old.evidence.get('facts_hash') != facts_hash:
                 old.delete()
         return 'rules_only'
 
     if already.exists() and all(a.evidence.get('facts_hash') == facts_hash for a in already) and not force:
-        return 'rules_and_llm'                    # same facts: do not ask Ollama again
+        return 'rules_and_llm'
 
     keys = [r['category'] for r in rules]
     try:
         written = ollama.recommend(facts, keys)
     except ollama.OllamaUnavailable as exc:
         log.info("Ollama recommendations skipped: %s", exc)
-        already.delete()                  # never keep an old AI text next to new rule text
+        already.delete()
         return 'rules_only'
 
     by_key = {r['category']: r for r in rules}
@@ -373,7 +435,7 @@ def run_suggestions(instructor, series, forecast_row, summary, use_llm=False, fo
 
 
 def coaching_facts(latest, previous, rules, forecast_row):
-    """Only real numbers and real topic counts. Ollama may use nothing else."""
+
     lines = [
         f"Period: {latest['label']}. Responses: {latest['responses']}.",
         f"Overall score: {latest['overall']:.2f} out of 5.",
@@ -399,10 +461,10 @@ def coaching_facts(latest, previous, rules, forecast_row):
 
 
 # ─────────────────────────────────────────────
-# 4. EVERYTHING FOR ONE INSTRUCTOR
+# 4. RUN FOR ONE / ALL INSTRUCTORS
 # ─────────────────────────────────────────────
 def _forecast_for(instructor, series):
-    """The saved forecast of the newest usable period (or None)."""
+
     if not series:
         return None
     return ForecastResult.objects.filter(instructor=instructor, based_on_period=series[-1]['period']).first()
@@ -410,20 +472,19 @@ def _forecast_for(instructor, series):
 
 def run_for_instructor(instructor, use_sentiment=True, use_llm=False, force=False, periods=None,
                        target_period=None, run=None):
-    """
-    Returns a small report dict. Never raises for normal data problems.
-    `periods`: the finished periods the analysis may use (the administrator's chosen period is the last).
-    `target_period`: that chosen period. Without it the newest usable period is used.
-    """
-    report = {'instructor': str(instructor), 'forecast': None, 'feedback': {}, 'suggestions': None}
+
+    report = {'instructor': str(instructor), 'forecast': None, 'feedback': {}, 'suggestions': None,
+              'suggestions_by_period': {}}
     periods = finished_periods() if periods is None else periods
     series, quality = analyse_history(instructor, periods)
 
     report['forecast'] = run_forecast(instructor, series, quality=quality,
                                       target_period=target_period, force=force)
     on_target = bool(series) and (target_period is None or series[-1]['period'].pk == target_period.pk)
+    index_of = {s['period'].pk: i for i, s in enumerate(series)}
 
-    summary = None
+    # Feedback summary: one per term. A term with fewer than MIN_RESPONSES stays hidden.
+    summaries = {}
     if use_sentiment:
         every = dict(
             Evaluation.objects.filter(teacher=instructor, period__in=periods)
@@ -433,19 +494,36 @@ def run_for_instructor(instructor, use_sentiment=True, use_llm=False, force=Fals
             n = every.get(period.pk, 0)
             if n == 0:
                 continue
-            is_latest = bool(series) and period.pk == series[-1]['period'].pk
+            i = index_of.get(period.pk)
+            scores = None
+            if i is not None:
+                scores = {'current': series[i], 'previous': series[i - 1] if i >= 1 else None}
             report['feedback'][period.pk] = run_feedback(
-                instructor, period, n, use_llm=use_llm and is_latest, force=force)
+                instructor, period, n, use_llm=use_llm, force=force, scores=scores)
         if series:
-            summary = FeedbackSummary.objects.filter(instructor=instructor, period=series[-1]['period']).first()
+            rows = FeedbackSummary.objects.filter(
+                instructor=instructor, period__in=[s['period'] for s in series])
+            summaries = {row.period_id: row for row in rows}
 
-    if on_target:
+    # Recommendations: one set per term that is in the series (3+ responses).
+    forecast_row = None
+    if series and on_target:
         forecast_row = ForecastResult.objects.filter(
             instructor=instructor, based_on_period=series[-1]['period']).first()
-        report['suggestions'] = run_suggestions(instructor, series, forecast_row, summary,
-                                                use_llm=use_llm, force=force)
-    else:
-        report['suggestions'] = 'no_data'
+    for i, entry in enumerate(series):
+        is_latest = i == len(series) - 1
+        pk = entry['period'].pk
+        try:
+            report['suggestions_by_period'][pk] = run_suggestions(
+                instructor, series, forecast_row if is_latest else None, summaries.get(pk),
+                use_llm=use_llm, force=force, index=i)
+        except Exception:
+            log.exception("Suggestions failed for instructor %s, period %s", instructor.pk, pk)
+            report['suggestions_by_period'][pk] = 'error'
+    report['suggestions'] = (
+        report['suggestions_by_period'].get(series[-1]['period'].pk) if series else 'no_data')
+
+    summary = summaries.get(series[-1]['period'].pk) if series else None
     report['alerts'] = alerts.sync(instructor, series, _forecast_for(instructor, series), summary, run=run)
     report['notices'] = notices.sync(instructor, series)
     report['llm'] = {'summary': bool(summary is not None and summary.summary_source == 'ollama'),
@@ -460,7 +538,7 @@ def run_for_all(**kwargs):
     for teacher in User.objects.filter(role='instructor', is_active=True).order_by('id'):
         try:
             reports.append(run_for_instructor(teacher, periods=periods, **kwargs))
-        except Exception:                              # one bad teacher must not stop the others
+        except Exception:
             log.exception("AI run failed for instructor %s", teacher.pk)
             reports.append({'instructor': str(teacher), 'error': True})
     return reports

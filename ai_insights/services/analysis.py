@@ -52,10 +52,7 @@ def mark_stale_runs():
 
 
 def eligible_instructors(period):
-    """
-    (instructors, skipped_count). Eligible = active instructor with at least one evaluation in the period.
-    Instructors with fewer than MIN_RESPONSES still get a row that says WHY there is no forecast.
-    """
+    
     from users.models import User
     counts = dict(Evaluation.objects.filter(period=period).values_list('teacher_id').annotate(c=Count('id')))
     active = list(User.objects.filter(role='instructor', is_active=True).order_by('id'))
@@ -64,7 +61,7 @@ def eligible_instructors(period):
 
 
 def data_fingerprint(period):
-    """Short code of everything the analysis of `period` depends on. Same code = nothing new to do."""
+
     from users.models import User
     periods = periods_up_to(period)
     totals = dict(scoring.fingerprint_parts(periods))
@@ -76,10 +73,7 @@ def data_fingerprint(period):
 
 
 def start_run(period, user=None, trigger='manual', regenerate=False, use_llm=False):
-    """
-    Create the run record. Returns (run, created).
-    created=False means: this period was already analysed with the same data and method, so nothing was started.
-    """
+   
     if period.pk not in {p.pk for p in finished_periods()}:
         raise AnalysisNotAllowed("Only a finished evaluation period can be analysed. "
                                  "Wait until the period has closed.")
@@ -107,16 +101,16 @@ def start_run(period, user=None, trigger='manual', regenerate=False, use_llm=Fal
                 period=period, version=last + 1, trigger=trigger, started_by=user,
                 regenerate=regenerate, use_llm=use_llm, engine_version=conf.FORECAST_MODEL_VERSION,
                 data_fingerprint=fingerprint, total_instructors=len(eligible))
-    except IntegrityError:       # two clicks at the same moment: the database allows only one
+    except IntegrityError:      
         raise AnalysisBusy("Another analysis was just started. Please wait for it to finish.")
     return run, True
 
 
 def execute_run(run_id, use_sentiment=True):
-    """Do the work of one run and keep its progress up to date. Never raises."""
+   
     run = AnalysisRun.objects.select_related('period').get(pk=run_id)
     try:
-        pipeline = importlib.import_module('ai_insights.services.pipeline')   # loads scikit-learn here
+        pipeline = importlib.import_module('ai_insights.services.pipeline')  
         periods = periods_up_to(run.period)
         eligible, skipped = eligible_instructors(run.period)
         run.total_instructors, run.skipped = len(eligible), skipped
@@ -133,14 +127,13 @@ def execute_run(run_id, use_sentiment=True):
                     no_model += 1
                 if report.get('llm', {}).get('summary') or report.get('llm', {}).get('suggestions'):
                     ai_written += 1
-            except Exception:                      # one instructor must not stop the others
+            except Exception:               
                 log.exception("AI analysis failed for instructor %s", teacher.pk)
                 run.failed += 1
                 errors.append({'instructor_id': teacher.pk, 'message': 'Could not be processed. See the server log.'})
             run.errors = errors
             run.save(update_fields=['processed', 'failed', 'errors'])
 
-        # the school-wide summary (counts only, never comments). A failure here must not stop the run.
         school_ai = False
         try:
             from . import school
@@ -189,7 +182,7 @@ def _thread_main(run_id, use_sentiment):
 
 
 def launch(run, use_sentiment=True, background=None):
-    """Start the work. Background thread by default (the page shows progress), or right now."""
+  
     background = conf.run_in_background() if background is None else background
     if not background:
         return execute_run(run.pk, use_sentiment)
@@ -200,7 +193,7 @@ def launch(run, use_sentiment=True, background=None):
 
 
 def unanalysed_periods():
-    """Finished periods that have responses but no finished analysis yet (used by the scheduled command)."""
+   
     done = set(AnalysisRun.objects.filter(status__in=AnalysisRun.RELEASED).values_list('period_id', flat=True))
     with_data = set(Evaluation.objects.values_list('period_id', flat=True).distinct())
     return [p for p in finished_periods() if p.pk in with_data and p.pk not in done]

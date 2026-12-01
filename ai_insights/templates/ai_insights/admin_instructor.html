@@ -49,6 +49,7 @@
                 <button type="button" class="ai-tab" data-ai-tab="summary"><i class="bi bi-graph-up" aria-hidden="true"></i> Scores</button>
                 <button type="button" class="ai-tab" data-ai-tab="forecast"><i class="bi bi-magic" aria-hidden="true"></i> Forecast</button>
                 <button type="button" class="ai-tab" data-ai-tab="feedback"><i class="bi bi-chat-square-text" aria-hidden="true"></i> Feedback &amp; advice</button>
+                <button type="button" class="ai-tab" data-ai-tab="terms"><i class="bi bi-calendar3" aria-hidden="true"></i> By term</button>
                 <button type="button" class="ai-tab" data-ai-tab="alerts"><i class="bi bi-bell" aria-hidden="true"></i> Alerts <span class="ai-tab-count">{{ data.alerts|length }}</span></button>
             </div>
         </div>
@@ -96,6 +97,10 @@
                 {% include "users/_instructor_ai.html" with part="suggestions" sg=suggestions label=label %}
             </div>
             {% endwith %}
+        </div>
+
+        <div class="card-body ai-panel-stack" data-ai-panel="terms" hidden>
+            {% include "ai_insights/_terms_detail.html" with terms=data.terms open_first=True title="Complete AI analysis, term by term" %}
         </div>
 
         <div class="card-body ai-panel-stack" data-ai-panel="alerts" hidden>

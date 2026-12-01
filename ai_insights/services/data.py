@@ -1,9 +1,4 @@
 # ai_insights/services/data.py
-#
-# Reads REAL evaluation data. It reuses the helpers that already exist in
-# users/views.py, so "finished period" means exactly the same thing
-# everywhere in the system.
-
 import hashlib
 import json
 
@@ -15,13 +10,11 @@ from evaluation.models import Evaluation, EvaluationPeriod
 
 from .. import conf
 
-# The five dimensions (key, label). They come from evaluation/questionnaire_data.py, the single source.
-from evaluation.questionnaire_data import CATEGORIES  # noqa: E402
+from evaluation.questionnaire_data import CATEGORIES 
 CATEGORY_LABELS = dict(CATEGORIES)
 
 TERM_POSITION = {'prelims': 1, 'midterm': 2, 'prefinals': 3, 'finals': 4}
 
-# Plain-words name of each forecasting method (kept here so page loads never import scikit-learn)
 MODEL_TEXT = {
     'last': 'Same as the last period',
     'mean': 'Average of all past periods',
@@ -35,46 +28,37 @@ def period_label(period):
 
 
 def finished_periods():
-    """All finished periods, oldest first (same rule as the teacher pages)."""
-    from users.views import _finished_q, period_sort_key   # reuse, do not copy
+
+    from users.views import _finished_q, period_sort_key  
 
     today = timezone.now().date()
     return sorted(EvaluationPeriod.objects.filter(_finished_q(today)), key=period_sort_key)
 
 
 def sort_key(period):
-    """Oldest -> newest (school year, semester, term). Same rule as the teacher pages."""
+
     from users.views import period_sort_key
     return period_sort_key(period)
 
 
 def periods_up_to(period):
-    """Finished periods from the oldest up to AND including `period`."""
+
     return [p for p in finished_periods() if sort_key(p) <= sort_key(period)]
 
 
 def analyse_history(instructor, periods=None):
-    """
-    Checks the REAL history of one instructor and returns (series, quality).
-
-    series  - one row per finished period that has at least MIN_RESPONSES student responses
-              and no missing scores (fewer responses is too noisy to learn from). Oldest first.
-    quality - what was found and what was left out, so the admin can see WHY:
-              {"periods_found": 5, "periods_used": 4, "total_responses": 62,
-               "skipped": [{"label": ..., "responses": 2, "reason": ...}]}
-    """
+   
     periods = finished_periods() if periods is None else periods
     by_id = {p.pk: p for p in periods}
 
-    # Real averages of every period at once (evaluation/scoring.py): per dimension and weighted overall
     found = scoring.grouped(
         Evaluation.objects.filter(teacher=instructor, period_id__in=by_id.keys()), 'period_id')
 
     series, skipped = [], []
-    for period in periods:                      # keeps oldest -> newest order
+    for period in periods:               
         r = found.get((period.pk,))
         if not r:
-            continue                            # no responses at all: nothing to report
+            continue                         
         if r['responses'] < conf.MIN_RESPONSES:
             skipped.append({"label": period_label(period), "responses": r['responses'],
                             "reason": f"fewer than {conf.MIN_RESPONSES} responses"})
@@ -100,21 +84,17 @@ def analyse_history(instructor, periods=None):
     return series, quality
 
 
-# ─────────────────────────────────────────────
-# ONE period of ONE instructor (used by the teacher Dashboard, the Results page and the report,
-# so all three always show the same numbers).
-# ─────────────────────────────────────────────
-ATTENTION_BELOW = 3.5      # a category under this score "needs attention"
-ATTENTION_DROP = 0.2       # ... or one that fell this much since the previous period
+ATTENTION_BELOW = 3.5    
+ATTENTION_DROP = 0.2      
 
 
 def score_level(value):
-    """Colour rule used everywhere: 4.5+ high, 3.5+ mid, below that low."""
+  
     return 'high' if value >= 4.5 else 'mid' if value >= 3.5 else 'low'
 
 
 def indicator_for(diff):
-    """'improving' / 'declining' / 'stable' from the change in the overall score."""
+
     if diff is None:
         return None
     if diff >= conf.STEADY_BAND:
@@ -125,10 +105,7 @@ def indicator_for(diff):
 
 
 def expected_students(instructor, period):
-    """
-    How many students may evaluate this instructor in this period: the active students of the
-    sections he or she teaches in the period's school year and semester (each student counted once).
-    """
+   
     from academics.models import TeachingAssignment
     from users.models import User
 
@@ -147,11 +124,7 @@ def _period_scores(instructor, period):
 
 
 def period_snapshot(instructor, period):
-    """
-    Everything the pages need about ONE period of ONE instructor. Only counts and averages are read
-    (never a student). Returns a plain dict. 'has_data' is False when nobody has answered yet.
-    The comparison is with the newest EARLIER finished period that has answers.
-    """
+
     scores = _period_scores(instructor, period)
     expected = expected_students(instructor, period)
     responses = scores['responses'] if scores else 0
@@ -191,7 +164,7 @@ def period_snapshot(instructor, period):
     snap['categories'] = rows
     snap['strongest'] = max(rows, key=lambda r: r['score'])
     snap['weakest'] = min(rows, key=lambda r: r['score'])
-    # "Needs attention": a low score, or a clear drop since the previous period. Worst first.
+   
     snap['attention'] = sorted(
         [r for r in rows if r['score'] < ATTENTION_BELOW or (r['diff'] is not None and r['diff'] <= -ATTENTION_DROP)],
         key=lambda r: r['score'])
@@ -199,11 +172,7 @@ def period_snapshot(instructor, period):
 
 
 def history_rows(instructor, upto=None):
-    """
-    The COMPLETE real history of one instructor: every finished period with at least one answer,
-    oldest first, with the change from the period before. (Unlike analyse_history, periods with few
-    responses are kept here and marked 'low_sample', because this is for reading, not for the forecast.)
-    """
+   
     rows, before = [], None
     for p in finished_periods():
         if upto is not None and sort_key(p) > sort_key(upto):
@@ -220,11 +189,11 @@ def history_rows(instructor, upto=None):
 
 
 def instructor_series(instructor, periods=None):
-    """Just the usable history (see analyse_history)."""
+
     return analyse_history(instructor, periods)[0]
 
 
 def hash_of(*parts):
-    """Short fingerprint of the inputs. Same inputs = same hash = skip the work."""
+    
     raw = json.dumps(parts, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode('utf-8')).hexdigest()

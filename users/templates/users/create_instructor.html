@@ -12,6 +12,13 @@
 <link rel="stylesheet" href="{% static 'users/css/update_dialog.css' %}?v=20261121-update-1">
 <link rel="stylesheet" href="{% static 'users/css/directory_ui.css' %}?v=4">
 <link rel="stylesheet" href="{% static 'users/css/password_toggle.css' %}?v=1">
+<style>
+    /* "Not Active" = account made, but the user has not yet done the forced update */
+    .status-badge.not-active {
+        background: #fef3c7;
+        color: #92400e;
+    }
+</style>
 {% endblock %}
 
 {% block page_title %}Instructor Lists{% endblock %}
@@ -150,7 +157,7 @@
                         data-search="{{ instructor.first_name }} {{ instructor.middle_name|default:'' }} {{ instructor.last_name }} {{ instructor.email }} {{ instructor.department.name|default:'' }}"
                         data-name="{{ instructor.last_name }} {{ instructor.first_name }}"
                         data-department="{{ instructor.department.name|default:'' }}"
-                        data-status="{% if instructor.is_active %}Active{% else %}Inactive{% endif %}">
+                        data-status="{% if not instructor.is_active %}Inactive{% elif instructor.must_change_password %}Not Active{% else %}Active{% endif %}">
 
                         <!-- Instructor -->
                         <td class="cell-main" data-label="Instructor">
@@ -183,10 +190,12 @@
 
                         <!-- Status -->
                         <td data-label="Status">
-                            {% if instructor.is_active %}
-                                <span class="status-badge active">Active</span>
-                            {% else %}
+                            {% if not instructor.is_active %}
                                 <span class="status-badge inactive">Inactive</span>
+                            {% elif instructor.must_change_password %}
+                                <span class="status-badge not-active">Not Active</span>
+                            {% else %}
+                                <span class="status-badge active">Active</span>
                             {% endif %}
                         </td>
 

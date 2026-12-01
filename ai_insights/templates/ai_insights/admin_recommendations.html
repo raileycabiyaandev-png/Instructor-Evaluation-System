@@ -17,7 +17,8 @@
 <div class="admin-page">
     {% include "academics/_messages.html" %}
 
-    {% include "ai_insights/_generate_panel.html" with next="ai_admin_recommendations" %}
+    <p class="ai-note"><i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span>To create or refresh these results, press "Generate analysis" on the <a href="{% url 'ai_admin_analytics' %}">AI Overview</a> page.</span></p>
 
     <section class="card" aria-label="Filters">
         {% include "ai_insights/_admin_filters.html" with action=request.path extra="ai_insights/_filters_recs.html" %}

@@ -1,16 +1,4 @@
 # ai_insights/services/forecasting.py
-#
-# Forecast the NEXT period's score from REAL past scores, with scikit-learn.
-#
-# How it works (simple words):
-#   1. Take the instructor's real score of each finished period (oldest first).
-#   2. Pretend to be "in the past" again and predict each period using ONLY
-#      the periods before it. This is "walk-forward" testing. It never lets
-#      the model see the future, so there is no data leakage.
-#   3. Compare 4 simple models by their average error (MAE) and keep the best.
-#   4. Train the best model on ALL real periods and predict the next one.
-#
-# Nothing is hard-coded or invented. With too little history we say so.
 
 import numpy as np
 import sklearn
@@ -19,13 +7,10 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from .. import conf
-from .data import CATEGORIES, MODEL_TEXT, TERM_POSITION, hash_of, period_label  # noqa: F401
+from .data import CATEGORIES, MODEL_TEXT, TERM_POSITION, hash_of, period_label 
 
-# Version of THIS forecasting method. Change it whenever the method changes, so old
-# saved forecasts are recomputed and the page always shows which version made them.
 MODEL_VERSION = conf.FORECAST_MODEL_VERSION
 
-# Simplest first. If two models tie, the earlier (simpler) one wins.
 MODEL_ORDER = ['last', 'mean', 'trend', 'trend_term']
 
 
@@ -36,7 +21,7 @@ def _features(model_name, indexes, term_positions):
 
 
 def _predict_one(model_name, y, term_positions, target_index):
-    """Predict position `target_index` using ONLY y[0:target_index] (the past)."""
+
     past = list(range(target_index))
     y_past = np.array([y[i] for i in past], dtype=float)
 
@@ -45,7 +30,7 @@ def _predict_one(model_name, y, term_positions, target_index):
     if model_name == 'mean':
         return float(y_past.mean())
 
-    model = make_pipeline(StandardScaler(), Ridge(alpha=1.0))     # scaler learns from the past only
+    model = make_pipeline(StandardScaler(), Ridge(alpha=1.0))     
     model.fit(_features(model_name, past, term_positions), y_past)
     return float(model.predict(_features(model_name, [target_index], term_positions))[0])
 
@@ -55,10 +40,7 @@ def _clip(value):
 
 
 def walk_forward_predictions(model_name, y, term_positions):
-    """
-    [(position, predicted)] for each test step. Each guess uses ONLY the periods before it.
-    Needs at least MIN_TRAIN past values per step.
-    """
+    
     return [
         (k, _clip(_predict_one(model_name, y, term_positions, k)))
         for k in range(conf.MIN_TRAIN, len(y))
@@ -66,16 +48,12 @@ def walk_forward_predictions(model_name, y, term_positions):
 
 
 def walk_forward_errors(model_name, y, term_positions):
-    """Absolute error of each test step."""
+    
     return [abs(guess - y[k]) for k, guess in walk_forward_predictions(model_name, y, term_positions)]
 
 
 def next_period_info(last_period):
-    """
-    The period that comes AFTER the last finished one (it does not have to exist in the database yet).
-      Prelims -> Midterm -> Pre-Finals (semi-final) -> Finals -> Prelims of the NEXT semester.
-    Returns {"term", "semester", "school_year", "label"}.
-    """
+    
     order = ['prelims', 'midterm', 'prefinals', 'finals']
     names = {'prelims': 'Prelims', 'midterm': 'Midterm', 'prefinals': 'Pre-Finals', 'finals': 'Finals'}
     term, semester, year = last_period.term, last_period.semester, last_period.school_year
@@ -85,7 +63,6 @@ def next_period_info(last_period):
         return {"term": nxt, "semester": semester, "school_year": year,
                 "label": f"{names[nxt]} · same semester, S.Y. {year}"}
 
-    # last term of the semester -> first term of the next semester
     if semester == '1st':
         return {"term": "prelims", "semester": "2nd", "school_year": year,
                 "label": f"Prelims · Second Semester, S.Y. {year}"}
@@ -100,12 +77,12 @@ def next_period_info(last_period):
 
 
 def next_period_label(last_period):
-    """Words for the next period (see next_period_info)."""
+
     return next_period_info(last_period)["label"]
 
 
 def _base(series, quality):
-    """The part every result has: the REAL history that was used, and what was left out."""
+
     return {
         "data_quality": quality or {},
         "periods_used": len(series),
@@ -118,20 +95,14 @@ def _base(series, quality):
 
 
 def blocked_result(series, quality, message):
-    """A 'not enough data' result for a reason the caller knows (for example: the chosen period is unusable)."""
+    
     result = _base(series, quality)
     result.update(status='insufficient', message=message)
     return result
 
 
 def make_forecast(series, quality=None):
-    """
-    `series` and `quality` come from data.analyse_history(). Returns a plain dict. `status` is:
-      'insufficient' - not enough usable periods (or none at all). No number.
-      'baseline'     - exactly ONE usable period: a starting point, NOT enough to forecast. No number.
-      'unreliable'   - enough periods, but the model's own test error is too big. No number.
-      'ok'           - a forecast, with its range, test error and limits.
-    """
+    
     n = len(series)
     base = _base(series, quality)
 
@@ -173,14 +144,12 @@ def make_forecast(series, quality=None):
     y = [s["overall"] for s in series]
     terms = [TERM_POSITION.get(s["period"].term, 0) for s in series]
 
-    # --- compare the models with walk-forward testing ---
     scores = {}
     for name in MODEL_ORDER:
         errors = walk_forward_errors(name, y, terms)
         if errors:
             scores[name] = float(np.mean(errors))
 
-    # 'trend_term' needs enough different data to make sense; keep it only with 5+ periods
     if n < 5:
         scores.pop('trend_term', None)
 
@@ -194,7 +163,6 @@ def make_forecast(series, quality=None):
     mae = scores[best]
     baseline = scores['last']
 
-    # --- is the model good enough to be shown at all? ---
     limit = conf.max_validation_mae()
     if mae > limit:
         base.update(
@@ -209,8 +177,7 @@ def make_forecast(series, quality=None):
         )
         return base
 
-    # --- final prediction: learn from ALL real periods, predict the next one ---
-    y_ext = y + [y[-1]]                       # placeholder so the helper can predict index n
+    y_ext = y + [y[-1]]           
     terms_next = terms + [_next_term_position(series[-1]["period"].term)]
     overall = _clip(_predict_one(best, y_ext, terms_next, n))
 

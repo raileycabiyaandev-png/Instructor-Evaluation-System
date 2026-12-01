@@ -12,6 +12,13 @@
 <link rel="stylesheet" href="{% static 'users/css/update_dialog.css' %}?v=20261121-update-1">
 <link rel="stylesheet" href="{% static 'users/css/directory_ui.css' %}?v=4">
 <link rel="stylesheet" href="{% static 'users/css/password_toggle.css' %}?v=1">
+<style>
+    /* "Not Active" = account made, but the user has not yet done the forced update */
+    .status-badge.not-active {
+        background: #fef3c7;
+        color: #92400e;
+    }
+</style>
 {% endblock %}
 
 {% block page_title %}Students{% endblock %}
@@ -160,7 +167,7 @@
                         data-name="{{ student.last_name }} {{ student.first_name }}"
                         data-program="{{ student.get_program_display }}"
                         data-section="{{ student.section.name|default:'' }}"
-                        data-status="{% if student.is_active %}Active{% else %}Inactive{% endif %}">
+                        data-status="{% if not student.is_active %}Inactive{% elif student.must_change_password %}Not Active{% else %}Active{% endif %}">
 
                         <!-- Student -->
                         <td class="cell-main" data-label="Student">
@@ -194,10 +201,12 @@
 
                         <!-- Status -->
                         <td data-label="Status">
-                            {% if student.is_active %}
-                                <span class="status-badge active">Active</span>
-                            {% else %}
+                            {% if not student.is_active %}
                                 <span class="status-badge inactive">Inactive</span>
+                            {% elif student.must_change_password %}
+                                <span class="status-badge not-active">Not Active</span>
+                            {% else %}
+                                <span class="status-badge active">Active</span>
                             {% endif %}
                         </td>
 

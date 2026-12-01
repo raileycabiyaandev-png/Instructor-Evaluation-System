@@ -10,15 +10,15 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import os
+from pathlib import Path
 import dj_database_url
 from dotenv import load_dotenv
 
-load_dotenv()
-
-from pathlib import Path
-
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Read the secret keys from the .env file (next to manage.py)
+load_dotenv(BASE_DIR / '.env', override=True)
 
 
 # Quick-start development settings - unsuitable for production
@@ -145,10 +145,13 @@ STATIC_URL = '/static/'
 
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# The names inside os.environ.get(...) are the NAMES of the settings.
+# The real values go in the .env file (on your computer) or in
+# Render's Environment settings (online). Never type the real keys here.
 CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': os.environ.get('by2wmomk'),
-    'API_KEY': os.environ.get('649798346262718'),
-    'API_SECRET': os.environ.get('oBFMGarLbvBFQTTOkyNClpU3R7U'),
+    'CLOUD_NAME': os.environ.get('CLOUDINARY_CLOUD_NAME'),
+    'API_KEY': os.environ.get('CLOUDINARY_API_KEY'),
+    'API_SECRET': os.environ.get('CLOUDINARY_API_SECRET'),
 }
 
 STORAGES = {

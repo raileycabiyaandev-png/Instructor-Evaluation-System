@@ -17,7 +17,8 @@
 <div class="admin-page">
     {% include "academics/_messages.html" %}
 
-    {% include "ai_insights/_generate_panel.html" with next="ai_admin_feedback" %}
+    <p class="ai-note"><i class="bi bi-info-circle" aria-hidden="true"></i>
+        <span>To create or refresh these results, press "Generate analysis" on the <a href="{% url 'ai_admin_analytics' %}">AI Overview</a> page.</span></p>
 
     <section class="card" aria-label="Filters">
         {% include "ai_insights/_admin_filters.html" with action=request.path extra="ai_insights/_filters_feedback.html" %}
@@ -73,7 +74,7 @@
             </div>
             {% else %}
             <p class="ai-empty">There are not enough comments to analyse with these filters.
-                {% if data.hidden_reasons %}{% for r in data.hidden_reasons %}{{ r }} {% endfor %}{% else %}Press "Generate AI analysis", or change the filters.{% endif %}</p>
+                {% if data.hidden_reasons %}{% for r in data.hidden_reasons %}{{ r }} {% endfor %}{% else %}Run "Generate analysis" on the AI Overview page, or change the filters.{% endif %}</p>
             {% endif %}
         </div>
 
@@ -151,7 +152,7 @@
                         <span>{% if c.ai %}<span class="ai-badge ai-badge--ai"><i class="bi bi-stars" aria-hidden="true"></i> AI</span>{% else %}<span class="ai-badge">Rules</span>{% endif %}</span></div>
                     <p>{{ c.text }}</p>
                 </article>
-                {% empty %}<p class="ai-empty">No suggestion for these filters yet. Generate the AI analysis first.</p>{% endfor %}
+                {% empty %}<p class="ai-empty">No suggestion for these filters yet. Run "Generate analysis" on the AI Overview page first.</p>{% endfor %}
             </div>
             <p><a class="btn btn-ghost btn-sm" href="{% url 'ai_admin_recommendations' %}?{{ filters.querystring }}">See all {{ data.suggestion_total }} suggestion{{ data.suggestion_total|pluralize }}</a></p>
         </div>

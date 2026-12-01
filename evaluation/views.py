@@ -454,10 +454,15 @@ def qr_list(request):
 
     qr_codes = QRCode.objects.all().order_by('-updated_at')
 
-    logger.warning("STORAGE IN USE: %s", default_storage.__class__)
-    first = QRCode.objects.first()
-    if first:
-        logger.warning("FIRST QR URL: %s", first.qr_image.url)
+    # TEMPORARY: remove after debugging
+    try:
+        logger.warning("QR COUNT: %s", QRCode.objects.count())
+        first = QRCode.objects.first()
+        if first:
+            logger.warning("FIRST QR NAME: %s", first.qr_image.name)
+            logger.warning("FIRST QR URL: %s", first.qr_image.url)
+    except Exception:
+        logger.exception("QR DEBUG FAILED")
 
     return render(request, 'evaluation/qr_list.html', {
         'qr_codes': qr_codes,

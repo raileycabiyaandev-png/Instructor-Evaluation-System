@@ -33,6 +33,18 @@
     d.textContent = s == null ? "" : String(s);
     return d.innerHTML;
   }
+  /* If academic_dialogs.css did not load (for example it is missing on the server), the windows
+     would be built but could not be seen. This test makes a hidden probe and checks the style. */
+  function dialogStyleLoaded() {
+    var probe = document.createElement("div");
+    probe.className = "ad-overlay";
+    probe.style.visibility = "hidden";
+    document.body.appendChild(probe);
+    var ok = window.getComputedStyle(probe).position === "fixed";
+    probe.remove();
+    return ok;
+  }
+
   function mount(node) {
     lastFocus = document.activeElement;
     document.body.appendChild(node);
@@ -90,6 +102,15 @@
         ? "deactivate"
         : "activate";
     var cfg = KINDS[kind];
+
+    if (!dialogStyleLoaded()) {   // no styling available: use the plain browser question instead
+      var plain = /this\s+(.+?)\s*\?*$/i.exec(form.getAttribute("data-confirm") || "");
+      if (window.confirm(cfg.title(plain ? plain[1] : "record"))) {
+        form.dataset.adOk = "1";
+        form.submit();
+      }
+      return;
+    }
 
     var m = /this\s+(.+?)\s*\?*$/i.exec(form.getAttribute("data-confirm") || "");
     var noun = m ? m[1] : "record";
@@ -224,6 +245,7 @@
   }
 
   function showEdit(parts, baseUrl, doc) {
+    if (!dialogStyleLoaded()) throw new Error("dialog style missing"); // goes to the normal edit page
     var overlay = make("div", "modal show ad-edit");
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");

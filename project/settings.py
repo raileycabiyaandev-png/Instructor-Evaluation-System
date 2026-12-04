@@ -149,9 +149,9 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # The real values go in the .env file (on your computer) or in
 # Render's Environment settings (online). Never type the real keys here.
 CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': os.environ.get('by2wmomk'),
-    'API_KEY': os.environ.get('649798346262718'),
-    'API_SECRET': os.environ.get('oBFMGarLbvBFQTTOkyNClpU3R7U'),
+    "CLOUD_NAME": os.environ.get("CLOUDINARY_CLOUD_NAME"),
+    "API_KEY": os.environ.get("CLOUDINARY_API_KEY"),
+    "API_SECRET": os.environ.get("CLOUDINARY_API_SECRET"),
 }
 
 STORAGES = {

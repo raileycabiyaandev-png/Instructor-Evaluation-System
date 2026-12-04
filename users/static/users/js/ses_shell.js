@@ -1,10 +1,5 @@
 /* ============================================================
    users/static/users/js/ses_shell.js
-   Sidebar behaviour shared by Admin, Instructor and Student:
-   - mobile drawer (menu button, overlay, Esc, swipe left, focus return)
-   - dropdown groups (.nav-item with .nav-toggle), one open at a time
-   Exposes toggleSidebar() and closeSidebar() for page scripts.
-   Load it BEFORE any page script that calls them.
    ============================================================ */
 (function () {
     'use strict';

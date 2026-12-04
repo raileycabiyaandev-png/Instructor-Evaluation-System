@@ -1,302 +1,407 @@
 /* ============================================================
-   academics/css/academic_dialogs.css
+   academics/static/academics/css/academic_dialogs.css   (REBUILT)
 
-   1. Confirm window  (Delete / Deactivate / Activate)
-   2. Edit window     (extra rules; the main look is shared with
-                       the Add window in academic_lists.css)
-   3. Small screens
-
-   Load it AFTER academic_lists.css.
+   Styles for the windows made by academic_dialogs.js.
+   Every name starts with "acx-" so nothing else on the site
+   can touch it. Uses the native <dialog> element.
    ============================================================ */
 
-body.ad-lock {
+html.acx-lock {
   overflow: hidden;
 }
 
-/* ============================================================
-   1. CONFIRM WINDOW
-   ============================================================ */
-.ad-overlay {
-  --ad-ink: #111827;
-  --ad-text: #475467;
-  --ad-line: #e4e8f0;
-  --ad-line-strong: #cfd6e4;
-  --ad-soft: #f7f9fc;
-  --ad-royal: #1f3585;
-  --ad-royal-dark: #172a6b;
+.acx-dialog {
+  --acx-navy: #13224f;
+  --acx-royal: #1f3585;
+  --acx-royal-dark: #172a6b;
+  --acx-blue: #6f86c9;
+  --acx-blue-100: #e6ecf9;
+  --acx-blue-300: #a9b9e2;
+  --acx-ink: #111827;
+  --acx-muted: #667085;
+  --acx-line: #e4e8f0;
+  --acx-line-strong: #cfd6e4;
+  --acx-soft: #f1f4fa;
+  --acx-soft-2: #f7f9fc;
+  --acx-bad: #b42318;
+  --acx-bad-bg: #fef3f2;
+  --acx-warn: #8a5a0b;
+  --acx-warn-bg: #fff7e6;
+  --acx-ok: #15803d;
+  --acx-ok-bg: #f0fdf4;
+  --acx-focus: rgba(31, 53, 133, 0.18);
 
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  overflow-y: auto;
-  background: rgba(15, 23, 42, 0.55);
-  font-family:
-    "IBM Plex Sans",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
-  animation: ad-fade 0.16s ease-out;
+  width: min(92vw, 440px);
+  max-width: 92vw;
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  color: var(--acx-ink);
+  box-shadow: 0 20px 50px rgba(17, 24, 39, 0.28);
+  font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
 }
-.ad-overlay *,
-.ad-overlay *::before,
-.ad-overlay *::after {
+.acx-dialog *,
+.acx-dialog *::before,
+.acx-dialog *::after {
   box-sizing: border-box;
-  font-family: inherit;
 }
-.ad-overlay [class^="bi-"],
-.ad-overlay [class*=" bi-"],
-.ad-overlay .bi::before {
+.acx-dialog::backdrop {
+  background: rgba(17, 24, 39, 0.5);
+}
+.acx-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: acx-fade 0.16s ease-out;
+}
+.acx-dialog [class^="bi-"],
+.acx-dialog [class*=" bi-"],
+.acx-dialog .bi {
   font-family: "bootstrap-icons" !important;
 }
-
-.ad-dialog {
-  width: min(100%, 440px);
-  margin: auto;
-  overflow: hidden;
-  border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
-  animation: ad-pop 0.2s ease-out;
+.acx-dialog :focus-visible {
+  outline: 2px solid var(--acx-royal);
+  outline-offset: 2px;
+}
+@keyframes acx-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-.ad-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 24px 24px 22px;
-}
-.ad-icon {
-  display: grid;
-  flex: 0 0 46px;
-  width: 46px;
-  height: 46px;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 21px;
-}
-.ad-dialog--delete .ad-icon {
-  background: #fef3f2;
-  color: #b42318;
-  box-shadow: 0 0 0 6px #fffbfa;
-}
-.ad-dialog--deactivate .ad-icon {
-  background: #fffaeb;
-  color: #b54708;
-  box-shadow: 0 0 0 6px #fffdf6;
-}
-.ad-dialog--activate .ad-icon {
-  background: #ecfdf3;
-  color: #027a48;
-  box-shadow: 0 0 0 6px #f6fef9;
-}
-
-.ad-text {
-  min-width: 0;
-}
-.ad-text h3 {
-  margin: 2px 0 0;
-  color: var(--ad-ink);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-}
-.ad-text p {
-  margin: 8px 0 0;
-  color: var(--ad-text);
-  font-size: 14.5px;
-  line-height: 1.6;
-}
-.ad-name {
-  display: inline-block;
-  max-width: 100%;
-  margin-top: 14px;
-  padding: 7px 12px;
-  border: 1px solid var(--ad-line);
-  border-radius: 8px;
-  background: var(--ad-soft);
-  color: var(--ad-ink);
-  font-size: 14px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.ad-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 24px;
-  border-top: 1px solid var(--ad-line);
-  background: var(--ad-soft);
-}
-.ad-btn {
+/* ---------- buttons ---------- */
+.acx-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 104px;
+  gap: 8px;
   min-height: 40px;
   padding: 0 18px;
   border: 1px solid transparent;
   border-radius: 8px;
+  font: inherit;
   font-size: 14.5px;
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    color 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
-.ad-btn:disabled {
-  opacity: 0.6;
-  cursor: wait;
+.acx-btn:disabled { opacity: 0.6; cursor: wait; }
+.acx-btn--ghost { background: #fff; border-color: var(--acx-line-strong); color: var(--acx-ink); }
+.acx-btn--ghost:hover:not(:disabled) { background: var(--acx-blue-100); border-color: var(--acx-blue-300); color: var(--acx-royal); }
+.acx-btn--bad  { background: var(--acx-bad);   border-color: var(--acx-bad);   color: #fff; }
+.acx-btn--bad:hover:not(:disabled)  { background: #8f1c12; border-color: #8f1c12; }
+.acx-btn--warn { background: #b7791f; border-color: #b7791f; color: #fff; }
+.acx-btn--warn:hover:not(:disabled) { background: #975f12; border-color: #975f12; }
+.acx-btn--ok   { background: var(--acx-ok);    border-color: var(--acx-ok);    color: #fff; }
+.acx-btn--ok:hover:not(:disabled)   { background: #11662f; border-color: #11662f; }
+
+/* ---------- confirm window ---------- */
+.acx-confirm-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px;
 }
-.ad-btn:focus-visible {
-  outline: 2px solid var(--ad-royal);
-  outline-offset: 2px;
+.acx-confirm-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 19px;
 }
-.ad-btn--ghost {
-  border-color: var(--ad-line-strong);
+.acx-confirm-icon.is-bad  { background: var(--acx-bad-bg);  color: var(--acx-bad); }
+.acx-confirm-icon.is-warn { background: var(--acx-warn-bg); color: var(--acx-warn); }
+.acx-confirm-icon.is-ok   { background: var(--acx-ok-bg);   color: var(--acx-ok); }
+.acx-confirm-text { min-width: 0; }
+.acx-confirm-text h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--acx-ink);
+}
+.acx-confirm-text p {
+  margin: 0 0 6px;
+  font-size: 14.5px;
+  color: var(--acx-muted);
+  overflow-wrap: anywhere;
+}
+.acx-confirm-text p:last-child { margin-bottom: 0; }
+.acx-confirm-name strong { color: var(--acx-ink); font-weight: 600; }
+
+.acx-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--acx-line);
+  background: var(--acx-soft-2);
+}
+
+/* ---------- edit window ---------- */
+.acx-dialog.acx-edit { width: min(92vw, 640px); }
+.acx-edit-box {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100vh - 32px);
+}
+.acx-edit-box form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+}
+.acx-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--acx-muted);
+}
+.acx-spin {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--acx-line-strong);
+  border-top-color: var(--acx-royal);
+  border-radius: 50%;
+  animation: acx-turn 0.7s linear infinite;
+}
+@keyframes acx-turn { to { transform: rotate(360deg); } }
+
+.acx-edit .modal-header-modern {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--acx-line);
   background: #fff;
-  color: var(--ad-ink);
 }
-.ad-btn--ghost:hover:not(:disabled) {
-  border-color: #94a3b8;
-  background: #f1f4fa;
+.acx-edit .modal-eyebrow,
+.acx-edit .page-eyebrow { display: none; }
+.acx-edit .modal-header-modern h1,
+.acx-edit .modal-header-modern h2,
+.acx-edit .modal-header-modern h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--acx-ink);
 }
-.ad-btn--delete {
-  border-color: #b42318;
-  background: #b42318;
-  color: #fff;
+.acx-edit .modal-header-modern p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--acx-muted);
 }
-.ad-btn--delete:hover:not(:disabled) {
-  border-color: #912018;
-  background: #912018;
+.acx-edit .close-btn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--acx-muted);
+  font-size: 15px;
+  cursor: pointer;
 }
-.ad-btn--deactivate {
-  border-color: #b54708;
-  background: #b54708;
-  color: #fff;
-}
-.ad-btn--deactivate:hover:not(:disabled) {
-  border-color: #93370d;
-  background: #93370d;
-}
-.ad-btn--activate {
-  border-color: var(--ad-royal);
-  background: var(--ad-royal);
-  color: #fff;
-}
-.ad-btn--activate:hover:not(:disabled) {
-  border-color: var(--ad-royal-dark);
-  background: var(--ad-royal-dark);
-}
+.acx-edit .close-btn:hover { background: var(--acx-soft); color: var(--acx-ink); }
 
-@keyframes ad-fade {
-  from {
-    opacity: 0;
-  }
+.acx-edit .modal-body-modern {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 22px 24px;
+  overflow-y: auto;
+  background: #fff;
 }
-@keyframes ad-pop {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
+.acx-edit .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 20px;
 }
-
-/* ============================================================
-   2. EDIT WINDOW
-   Uses the same .modal / .modern-modal classes as the Add window,
-   so it looks identical. These rules only cover plain Django
-   output (as_p, as_table, helptext, error lists) if the form is
-   not built with the same field wrappers.
-   ============================================================ */
-body .modal.ad-edit .modal-body-modern > p,
-body .modal.ad-edit .modal-body-modern > div:not(.form-grid):not(.alert) {
-  margin: 0 0 18px;
+.acx-edit .form-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
 }
-body .modal.ad-edit .modal-body-modern label:not(.toggle-control):not(.toggle-label) {
+.acx-edit .form-group.full-width { grid-column: 1 / -1; }
+.acx-edit .form-section {
+  grid-column: 1 / -1;
+  margin: 6px 0 -4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--acx-line);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--acx-navy);
+}
+.acx-edit .form-label {
   display: block;
   margin: 0 0 6px;
-  color: #111827;
   font-size: 14px;
   font-weight: 500;
+  color: var(--acx-ink);
 }
-body .modal.ad-edit .helptext {
+.acx-edit .form-label span { font-weight: 400; color: var(--acx-muted); }
+.acx-edit .required-mark { color: var(--acx-bad); font-weight: 600; }
+
+.acx-edit .modal-body-modern input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.acx-edit .modal-body-modern select {
   display: block;
-  margin-top: 6px;
-  color: #667085;
-  font-size: 13px;
-  line-height: 1.45;
+  width: 100%;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--acx-line-strong);
+  border-radius: 8px;
+  background-color: #fff;
+  color: var(--acx-ink);
+  font: inherit;
+  font-size: 15px;
 }
-body .modal.ad-edit ul.errorlist {
+.acx-edit .modal-body-modern textarea {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 10px 12px;
+  border: 1px solid var(--acx-line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--acx-ink);
+  font: inherit;
+  font-size: 15px;
+}
+.acx-edit .modal-body-modern input:hover,
+.acx-edit .modal-body-modern select:hover,
+.acx-edit .modal-body-modern textarea:hover { border-color: var(--acx-blue); }
+.acx-edit .modal-body-modern input:focus,
+.acx-edit .modal-body-modern select:focus,
+.acx-edit .modal-body-modern textarea:focus {
+  outline: none;
+  border-color: var(--acx-royal);
+  box-shadow: 0 0 0 3px var(--acx-focus);
+}
+.acx-edit .modal-body-modern input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--acx-royal);
+}
+.acx-edit .readonly-display {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--acx-line);
+  border-radius: 8px;
+  background: var(--acx-soft-2);
+  font-weight: 500;
+}
+.acx-edit .help-text,
+.acx-edit .field-hint {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--acx-muted);
+}
+.acx-edit .error,
+.acx-edit .errorlist,
+.acx-edit .text-danger {
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
-  color: #b42318;
   font-size: 13.5px;
   font-weight: 500;
+  color: var(--acx-bad);
 }
-body .modal.ad-edit .alert.error {
-  margin-bottom: 16px;
+.acx-edit .error:empty { display: none; }
+
+.acx-edit .toggle-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   padding: 12px 14px;
-  border: 1px solid #fecdca;
+  border: 1px solid var(--acx-line);
   border-radius: 8px;
-  background: #fef3f2;
-  color: #b42318;
-  font-size: 14px;
+  background: var(--acx-soft-2);
 }
+.acx-edit .check-row { flex-direction: row; align-items: center; gap: 10px; }
 
-/* the Edit link while the window is loading */
-a.btn-edit.is-loading {
-  opacity: 0.6;
-  pointer-events: none;
+.acx-edit .modal-footer-modern {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--acx-line);
+  background: var(--acx-soft-2);
 }
+.acx-edit .modal-footer-modern button,
+.acx-edit .modal-footer-modern a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+.acx-edit .btn-secondary {
+  border: 1px solid var(--acx-line-strong);
+  background: #fff;
+  color: var(--acx-ink);
+}
+.acx-edit .btn-secondary:hover { background: var(--acx-blue-100); border-color: var(--acx-blue-300); color: var(--acx-royal); }
+.acx-edit .btn-primary {
+  min-width: 130px;
+  border: 1px solid var(--acx-royal);
+  background: var(--acx-royal);
+  color: #fff;
+}
+.acx-edit .btn-primary:hover:not(:disabled) { background: var(--acx-royal-dark); border-color: var(--acx-royal-dark); }
+.acx-edit .btn-primary:disabled { opacity: 0.6; cursor: wait; }
 
-/* ============================================================
-   3. SMALL SCREENS
-   ============================================================ */
+/* ---------- small screens ---------- */
 @media (max-width: 520px) {
-  .ad-overlay {
-    align-items: flex-end;
-    padding: 0;
+  .acx-dialog,
+  .acx-dialog.acx-edit {
+    width: 100vw;
+    max-width: 100vw;
+    margin: auto 0 0;
+    border-radius: 12px 12px 0 0;
   }
-  .ad-dialog {
-    width: 100%;
-    margin: 0;
-    border-radius: 16px 16px 0 0;
-    animation: ad-sheet 0.22s ease-out;
-  }
-  .ad-body {
-    padding: 22px 18px 18px;
-  }
-  .ad-foot {
-    flex-direction: column-reverse;
-    padding: 14px 18px calc(14px + env(safe-area-inset-bottom, 0px));
-  }
-  .ad-btn {
-    width: 100%;
-  }
-}
-@keyframes ad-sheet {
-  from {
-    transform: translateY(40px);
-    opacity: 0;
-  }
+  .acx-confirm-body { padding: 20px 18px; }
+  .acx-foot { padding: 14px 18px; flex-direction: column-reverse; }
+  .acx-foot .acx-btn { width: 100%; }
+  .acx-edit .form-grid { grid-template-columns: 1fr; }
+  .acx-edit .modal-header-modern { padding: 16px 18px; }
+  .acx-edit .modal-body-modern { padding: 18px; }
+  .acx-edit .modal-footer-modern { padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; }
+  .acx-edit .modal-body-modern input:not([type="checkbox"]):not([type="radio"]),
+  .acx-edit .modal-body-modern select,
+  .acx-edit .modal-body-modern textarea { font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ad-overlay,
-  .ad-dialog {
-    animation: none !important;
-  }
-  .ad-btn {
-    transition: none !important;
-  }
+  .acx-dialog, .acx-dialog *, .acx-spin { animation: none !important; transition: none !important; }
 }

@@ -148,6 +148,10 @@ def execute_run(run_id, use_sentiment=True):
         if run.skipped:
             text += f", {run.skipped} had no responses in this period"
         text += "."
+
+        if not use_sentiment:
+            text += " Comment sentiment was not re-run on this server (the saved comment results are kept)."
+            
         if no_model:
             text += (f" The comment model was not available for {no_model} instructor(s), "
                      f"so their comment summaries were skipped.")
@@ -184,6 +188,7 @@ def _thread_main(run_id, use_sentiment):
 def launch(run, use_sentiment=True, background=None):
   
     background = conf.run_in_background() if background is None else background
+    use_sentiment = conf.sentiment_enabled() if use_sentiment is None else use_sentiment
     if not background:
         return execute_run(run.pk, use_sentiment)
     thread = threading.Thread(target=_thread_main, args=(run.pk, use_sentiment), daemon=True,

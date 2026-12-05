@@ -77,3 +77,8 @@ def ollama_timeout():
 
 def ollama_enabled():
     return _get('AI_OLLAMA_ENABLED', True)
+
+def sentiment_enabled():
+    # Set the environment variable AI_SENTIMENT_ENABLED=false on a small server (Render free).
+    import os
+    return os.environ.get('AI_SENTIMENT_ENABLED', 'true').strip().lower() not in ('0', 'false', 'no', 'off')

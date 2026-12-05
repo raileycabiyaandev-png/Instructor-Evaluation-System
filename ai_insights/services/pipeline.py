@@ -500,10 +500,13 @@ def run_for_instructor(instructor, use_sentiment=True, use_llm=False, force=Fals
                 scores = {'current': series[i], 'previous': series[i - 1] if i >= 1 else None}
             report['feedback'][period.pk] = run_feedback(
                 instructor, period, n, use_llm=use_llm, force=force, scores=scores)
-        if series:
-            rows = FeedbackSummary.objects.filter(
-                instructor=instructor, period__in=[s['period'] for s in series])
-            summaries = {row.period_id: row for row in rows}
+
+     # Always read the saved summaries (even when sentiment is not re-run), so recommendations
+    # and alerts still use the comment results that were saved earlier.
+    if series:
+        rows = FeedbackSummary.objects.filter(
+            instructor=instructor, period__in=[s['period'] for s in series])
+        summaries = {row.period_id: row for row in rows}
 
     # Recommendations: one set per term that is in the series (3+ responses).
     forecast_row = None

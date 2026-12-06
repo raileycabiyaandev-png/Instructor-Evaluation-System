@@ -95,20 +95,37 @@ def _short_status(response):
     return value if isinstance(value, str) and re.fullmatch(r'[A-Z_]{3,40}', value) else ''
 
 
+def _detail(response):
+    """Google's own explanation (short, with any key-like text hidden), or ''."""
+    try:
+        text = response.json().get('error', {}).get('message', '')
+    except (ValueError, AttributeError):
+        return ''
+    if not isinstance(text, str):
+        return ''
+    text = re.sub(r'AIza[\w-]{20,}', '[key hidden]', text)
+    return re.sub(r'\s+', ' ', text).strip()
+
+
 def _explain_http_error(response, model):
     code = response.status_code
     word = _short_status(response)
     suffix = f" ({code}{' ' + word if word else ''})"
     if code in (401, 403):
-        return f"Gemini refused the API key. Check GEMINI_API_KEY{suffix}."
-    if code == 404:
-        return (f"Gemini does not know the model '{model}'. Set GEMINI_MODEL to a model "
+        base = f"Gemini refused the API key. Check GEMINI_API_KEY{suffix}."
+    elif code == 404:
+        base = (f"Gemini does not know the model '{model}'. Set GEMINI_MODEL to a model "
                 f"your key can use{suffix}.")
-    if code == 429:
-        return f"The free Gemini limit was reached. Try again in a few minutes{suffix}."
-    if code in RETRY_STATUS:
-        return f"Gemini is busy right now. Try again later{suffix}."
-    return f"Gemini did not accept the request{suffix}."
+    elif code == 429:
+        base = f"The free Gemini limit was reached. Try again in a few minutes{suffix}."
+    elif code in RETRY_STATUS:
+        base = f"Gemini is busy right now. Try again later{suffix}."
+    else:
+        base = f"Gemini did not accept the request{suffix}."
+    detail = _detail(response)
+    message = f"{base} Google says: {detail}" if detail else base
+    # FeedbackSummary.hidden_reason holds only 200 characters, so the message must stay short.
+    return message if len(message) <= 195 else message[:192] + '...'
 
 
 def _post(model, key, body):

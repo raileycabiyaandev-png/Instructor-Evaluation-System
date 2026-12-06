@@ -225,6 +225,12 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False, sc
                     )
                     saved[eval_id] = obj
     except sentiment.SentimentUnavailable as exc:
+        if existing is not None and not existing.hidden:
+            # Gemini failed this time (no key, limit reached, no internet...). Keep the summary
+            # that is already shown to the teacher. Its fingerprint stays old, so the next run
+            # tries again. We never replace good saved results with an empty "hidden" one.
+            log.warning("Comment sentiment unavailable, saved summary kept: %s", exc)
+            return 'model_unavailable'
         FeedbackSummary.objects.update_or_create(**base, defaults=dict(
             **values, hidden=True, n_comments=n_comments, n_analyzed=0, n_skipped=skipped,
             positive=0, neutral=0, negative=0, themes=[], subthemes=[], positive_points=[], negative_points=[],
@@ -500,8 +506,7 @@ def run_for_instructor(instructor, use_sentiment=True, use_llm=False, force=Fals
                 scores = {'current': series[i], 'previous': series[i - 1] if i >= 1 else None}
             report['feedback'][period.pk] = run_feedback(
                 instructor, period, n, use_llm=use_llm, force=force, scores=scores)
-
-     # Always read the saved summaries (even when sentiment is not re-run), so recommendations
+    # Always read the saved summaries (even when sentiment is not re-run), so recommendations
     # and alerts still use the comment results that were saved earlier.
     if series:
         rows = FeedbackSummary.objects.filter(

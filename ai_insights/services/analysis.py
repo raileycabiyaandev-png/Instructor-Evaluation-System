@@ -153,8 +153,8 @@ def execute_run(run_id, use_sentiment=True):
             text += " Comment sentiment was not re-run on this server (the saved comment results are kept)."
             
         if no_model:
-            text += (f" The comment model was not available for {no_model} instructor(s), "
-                     f"so their comment summaries were skipped.")
+            text += (f" Gemini could not label the comments for {no_model} instructor(s), "
+                f"so their comment summaries were not updated. Try Generate again in a few minutes.")
         if run.use_llm:
             if ai_written:
                 text += f" Ollama wrote the texts for {ai_written} instructor(s)."

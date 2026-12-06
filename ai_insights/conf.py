@@ -2,10 +2,17 @@
 #
 # ALL the AI settings in ONE place.
 # These can be changed in project/settings.py by adding the setting with the
-# name shown in each function below (AI_SENTIMENT_MODEL, AI_SENTIMENT_NOTE,
+# name shown in each function below (AI_GEMINI_MODEL, AI_SENTIMENT_NOTE,
 # AI_OLLAMA_URL, AI_OLLAMA_MODEL, AI_OLLAMA_TIMEOUT, AI_OLLAMA_ENABLED).
 # If you add nothing, the defaults below are used.
+#
+# Secret and server values come from ENVIRONMENT VARIABLES (never write them in a file):
+#   GEMINI_API_KEY        the Google Gemini key (required for comment sentiment)
+#   GEMINI_MODEL          optional: which Gemini model to use (see DEFAULT_GEMINI_MODEL below)
+#   AI_SENTIMENT_ENABLED  optional: set to false to skip Gemini and keep the saved comment results
 # The number rules at the top (MIN_RESPONSES ...) are changed here in this file.
+
+import os
 
 from django.conf import settings
 
@@ -34,6 +41,11 @@ DEFAULT_MAX_VALIDATION_MAE = 0.6
 # forecasts are recomputed and every page can say which version made them.
 FORECAST_MODEL_VERSION = 'forecast-v3'
 
+# Gemini model used to label comments. "-latest" names follow Google's newest small model, so
+# the name keeps working when Google retires an old one. If Google refuses this name (error 404),
+# set the environment variable GEMINI_MODEL to a name that sentiment.list_models() prints.
+DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest'
+
 # A run that says "running" for longer than this is treated as stopped (server restart, crash).
 STALE_RUN_MINUTES = 30
 
@@ -48,18 +60,30 @@ def run_in_background():
     return _get('AI_RUN_IN_BACKGROUND', True)
 
 
+def gemini_api_key():
+    # Secret. Only from the environment (Render > Environment, or your terminal). Never commit it.
+    return os.environ.get('GEMINI_API_KEY', '').strip()
+
+
 def sentiment_model_name():
-    # Multilingual (many languages) model with 3 classes: positive / neutral / negative.
-    return _get('AI_SENTIMENT_MODEL', 'lxyuan/distilbert-base-multilingual-cased-sentiments-student')
+    # The Gemini model that labels comments positive / neutral / negative.
+    # This name is saved with every result, so changing the model re-labels the comments next run.
+    return os.environ.get('GEMINI_MODEL', '').strip() or _get('AI_GEMINI_MODEL', DEFAULT_GEMINI_MODEL)
+
+
+def sentiment_enabled():
+    # Set the environment variable AI_SENTIMENT_ENABLED=false to skip Gemini (saved comment
+    # results are kept). Leave it out, or set it to true, to let Gemini label new comments.
+    return os.environ.get('AI_SENTIMENT_ENABLED', 'true').strip().lower() not in ('0', 'false', 'no', 'off')
 
 
 def sentiment_note():
     # Shown to teachers under the comment summary. If you change the model, change this note too.
     return _get(
         'AI_SENTIMENT_NOTE',
-        "This model was trained on 12 languages (English, Arabic, German, Spanish, French, Japanese, "
-        "Chinese, Indonesian, Hindi, Italian, Malay and Portuguese). Filipino is not one of them, "
-        "so Tagalog or Taglish comments may be classified less accurately.",
+        "Each comment is labelled positive, neutral or negative by Google's Gemini AI. "
+        "It can make mistakes, especially with sarcasm, very short comments, or mixed "
+        "Tagalog-English slang, so treat the counts as a guide, not an exact measure.",
     )
 
 
@@ -77,8 +101,3 @@ def ollama_timeout():
 
 def ollama_enabled():
     return _get('AI_OLLAMA_ENABLED', True)
-
-def sentiment_enabled():
-    # Set the environment variable AI_SENTIMENT_ENABLED=false on a small server (Render free).
-    import os
-    return os.environ.get('AI_SENTIMENT_ENABLED', 'true').strip().lower() not in ('0', 'false', 'no', 'off')

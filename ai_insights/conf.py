@@ -7,9 +7,12 @@
 # If you add nothing, the defaults below are used.
 #
 # Secret and server values come from ENVIRONMENT VARIABLES (never write them in a file):
-#   GEMINI_API_KEY        the Google Gemini key (required for comment sentiment)
+#   AI_SENTIMENT_PROVIDER which AI labels the comments: gemini (default) or groq
+#   GEMINI_API_KEY        the Google Gemini key (when the provider is gemini)
 #   GEMINI_MODEL          optional: which Gemini model to use (see DEFAULT_GEMINI_MODEL below)
-#   AI_SENTIMENT_ENABLED  optional: set to false to skip Gemini and keep the saved comment results
+#   GROQ_API_KEY          the Groq key (when the provider is groq)
+#   GROQ_MODEL            optional: which Groq model to use (see DEFAULT_GROQ_MODEL below)
+#   AI_SENTIMENT_ENABLED  optional: set to false to skip the AI and keep the saved comment results
 # The number rules at the top (MIN_RESPONSES ...) are changed here in this file.
 
 import os
@@ -46,6 +49,10 @@ FORECAST_MODEL_VERSION = 'forecast-v3'
 # set the environment variable GEMINI_MODEL to a name that sentiment.list_models() prints.
 DEFAULT_GEMINI_MODEL = 'gemini-flash-lite-latest'
 
+# Groq model used when AI_SENTIMENT_PROVIDER=groq. If Groq says it does not know the name,
+# set GROQ_MODEL to a name that sentiment.list_models() prints.
+DEFAULT_GROQ_MODEL = 'openai/gpt-oss-20b'
+
 # A run that says "running" for longer than this is treated as stopped (server restart, crash).
 STALE_RUN_MINUTES = 30
 
@@ -60,28 +67,45 @@ def run_in_background():
     return _get('AI_RUN_IN_BACKGROUND', True)
 
 
+def sentiment_provider():
+    # Which outside AI labels the comments. "gemini" (Google) or "groq".
+    return os.environ.get('AI_SENTIMENT_PROVIDER', 'gemini').strip().lower() or 'gemini'
+
+
 def gemini_api_key():
     # Secret. Only from the environment (Render > Environment, or your terminal). Never commit it.
     return os.environ.get('GEMINI_API_KEY', '').strip()
 
 
+def groq_api_key():
+    # Secret. Only from the environment. Never commit it.
+    return os.environ.get('GROQ_API_KEY', '').strip()
+
+
+def sentiment_api_key():
+    return groq_api_key() if sentiment_provider() == 'groq' else gemini_api_key()
+
+
 def sentiment_model_name():
-    # The Gemini model that labels comments positive / neutral / negative.
+    # The model that labels comments positive / neutral / negative.
     # This name is saved with every result, so changing the model re-labels the comments next run.
+    if sentiment_provider() == 'groq':
+        return os.environ.get('GROQ_MODEL', '').strip() or _get('AI_GROQ_MODEL', DEFAULT_GROQ_MODEL)
     return os.environ.get('GEMINI_MODEL', '').strip() or _get('AI_GEMINI_MODEL', DEFAULT_GEMINI_MODEL)
 
 
 def sentiment_enabled():
-    # Set the environment variable AI_SENTIMENT_ENABLED=false to skip Gemini (saved comment
-    # results are kept). Leave it out, or set it to true, to let Gemini label new comments.
+    # Set the environment variable AI_SENTIMENT_ENABLED=false to skip the AI (saved comment
+    # results are kept). Leave it out, or set it to true, to let the AI label new comments.
     return os.environ.get('AI_SENTIMENT_ENABLED', 'true').strip().lower() not in ('0', 'false', 'no', 'off')
 
 
 def sentiment_note():
     # Shown to teachers under the comment summary. If you change the model, change this note too.
+    who = "Groq's Llama AI" if sentiment_provider() == 'groq' else "Google's Gemini AI"
     return _get(
         'AI_SENTIMENT_NOTE',
-        "Each comment is labelled positive, neutral or negative by Google's Gemini AI. "
+        f"Each comment is labelled positive, neutral or negative by {who}. "
         "It can make mistakes, especially with sarcasm, very short comments, or mixed "
         "Tagalog-English slang, so treat the counts as a guide, not an exact measure.",
     )

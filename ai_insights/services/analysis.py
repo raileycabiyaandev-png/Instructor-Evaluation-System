@@ -157,12 +157,12 @@ def execute_run(run_id, use_sentiment=True):
                 f"so their comment summaries were not updated. Try Generate again in a few minutes.")
         if run.use_llm:
             if ai_written:
-                text += f" Ollama wrote the texts for {ai_written} instructor(s)."
+                text += f" The AI wrote the texts for {ai_written} instructor(s)."
             if ai_written < run.processed:
                 text += (f" Rule-based text is shown for {run.processed - ai_written} instructor(s) "
-                         f"(Ollama was off, too slow, or its answer failed the safety checks).")
+                         f"(the AI was off, too slow, or its answer failed the safety checks).")
         if run.use_llm and school_ai:
-            text += " Ollama also wrote the school-wide summary."
+            text += " The AI also wrote the school-wide summary."
         run.message = text
         run.status = AnalysisRun.STATUS_COMPLETED_ERRORS if run.failed else AnalysisRun.STATUS_COMPLETED
     except ImportError:

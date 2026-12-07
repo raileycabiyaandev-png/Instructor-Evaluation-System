@@ -26,7 +26,7 @@
                 </select>
             </div>
             <label class="ac-check"><input type="checkbox" name="use_llm" {% if panel.ollama.state == "ready" %}checked{% else %}disabled{% endif %}>
-                Write summaries with Ollama <span class="ac-chip {% if panel.ollama.state == 'ready' %}ac-chip--good{% else %}ac-chip--warn{% endif %}">{{ panel.ollama.text }}</span></label>
+               Write summaries with AI <span class="ac-chip {% if panel.ollama.state == 'ready' %}ac-chip--good{% else %}ac-chip--warn{% endif %}">{{ panel.ollama.text }}</span></label>
             <button type="submit" class="btn btn-primary" {% if panel.running %}disabled{% endif %}>Start</button>
         </form>
         {% else %}

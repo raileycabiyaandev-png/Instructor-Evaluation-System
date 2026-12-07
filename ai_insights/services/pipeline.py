@@ -177,13 +177,13 @@ def run_feedback(instructor, period, n_responses, use_llm=False, force=False, sc
     base = dict(instructor=instructor, period=period)
     values = dict(n_responses=n_responses, generated_at=timezone.now(), sentiment_model=model_name)
 
-    # Rule: fewer than MIN_RESPONSES students -> nothing is analysed or shown.
-    if n_responses < conf.MIN_RESPONSES:
+    # Rule: fewer than MIN_FEEDBACK_RESPONSES students -> nothing is analysed or shown.
+    if n_responses < conf.MIN_FEEDBACK_RESPONSES:
         FeedbackSummary.objects.update_or_create(**base, defaults=dict(
             **values, hidden=True, n_comments=0, n_analyzed=0, n_skipped=0,
             positive=0, neutral=0, negative=0, themes=[], subthemes=[], positive_points=[], negative_points=[],
             summary_text='', summary_source='rule', llm_model='',
-            hidden_reason=f"Fewer than {conf.MIN_RESPONSES} students evaluated, so comment analysis stays hidden.",
+            hidden_reason=f"Fewer than {conf.MIN_FEEDBACK_RESPONSES} students evaluated, so comment analysis stays hidden.",
             input_hash='',
         ))
         return 'too_few_students'

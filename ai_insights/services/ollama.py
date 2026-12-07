@@ -1,9 +1,13 @@
 # ai_insights/services/ollama.py
 #
-# Small client for a LOCAL Ollama server (https://ollama.com). It uses only Python's standard
-# library, so no new package is needed. The text never leaves your own computer/server.
+# Small client that asks an AI to WRITE text. Two writers are supported (see conf.text_provider):
+#   ollama  a LOCAL Ollama server (https://ollama.com). The text never leaves your computer.
+#   groq    the Groq web service (used on Render, where Ollama cannot run). The scrubbed comment
+#           text is sent to Groq over the internet.
+# The names ollama.* and 'ollama' (saved in the database) are kept so nothing else has to change,
+# even when Groq writes the text.
 #
-# Ollama WRITES text only. It never decides scores, forecasts or sentiment.
+# The AI WRITES text only. It never decides scores, forecasts or sentiment.
 #   1. summarize_comments()  -> a detailed summary of what students wrote + liked + want improved
 #   2. recommend()           -> a short recommendation for each category
 #
@@ -25,8 +29,11 @@
 import hashlib
 import json
 import re
+import time
 import urllib.error
 import urllib.request
+
+import requests
 
 from .. import conf
 from .data import CATEGORIES
@@ -61,6 +68,8 @@ def generate(prompt, system=None, as_json=False, max_tokens=300):
     """Send one prompt, return the text. Raises OllamaUnavailable on any problem."""
     if not conf.ollama_enabled():
         raise OllamaUnavailable("Ollama is switched off in settings.")
+    if conf.text_provider() == 'groq':
+        return _groq_generate(prompt, system, as_json, max_tokens)
 
     payload = {
         'model': conf.ollama_model(),
@@ -80,9 +89,62 @@ def generate(prompt, system=None, as_json=False, max_tokens=300):
     return text
 
 
+GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
+GROQ_TIMEOUT = (10, 90)         # seconds: (to connect, to wait for the answer)
+GROQ_RETRY_WAITS = (5, 15)      # seconds to wait before trying again when Groq is busy
+GROQ_MIN_TOKENS = 4096          # "thinking" models use part of this before they write the answer
+
+
+def _groq_generate(prompt, system, as_json, max_tokens):
+    """Same job as generate(), but asks Groq. Raises OllamaUnavailable on any problem.
+    The message never contains the API key."""
+    key = conf.groq_api_key()
+    if not key:
+        raise OllamaUnavailable("The Groq API key is not set (GROQ_API_KEY).")
+    messages = ([{'role': 'system', 'content': system}] if system else [])
+    messages.append({'role': 'user', 'content': prompt})
+    body = {'model': conf.ollama_model(), 'messages': messages, 'temperature': 0.2,
+            'max_tokens': max(max_tokens, GROQ_MIN_TOKENS)}
+    if as_json:
+        body['response_format'] = {'type': 'json_object'}
+    headers = {'Authorization': f'Bearer {key}', 'Content-Type': 'application/json',
+               'User-Agent': 'TeacherEvaluationSystem/1.0'}
+
+    waits = list(GROQ_RETRY_WAITS)
+    while True:
+        try:
+            response = requests.post(GROQ_URL, headers=headers, json=body, timeout=GROQ_TIMEOUT)
+        except requests.RequestException as exc:
+            if waits:
+                time.sleep(waits.pop(0))
+                continue
+            raise OllamaUnavailable(f"Groq could not be reached ({type(exc).__name__}).") from exc
+        if response.status_code == 200:
+            break
+        if response.status_code in (429, 500, 502, 503, 504) and waits:
+            time.sleep(waits.pop(0))
+            continue
+        raise OllamaUnavailable(f"Groq did not accept the request (HTTP {response.status_code}).")
+
+    try:
+        choice = response.json()['choices'][0]
+        text = str(choice['message']['content'] or '').strip()
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise OllamaUnavailable("Groq sent an answer that could not be read.") from exc
+    if choice.get('finish_reason') == 'length':
+        raise OllamaRejected("Groq's answer was cut short.")       # safe to try once more
+    if not text:
+        raise OllamaUnavailable("Groq returned an empty answer.")
+    return text
+
+
 def status():
 
     model = conf.ollama_model()
+    if conf.text_provider() == 'groq':
+        if not conf.groq_api_key():
+            return {'state': 'no_model', 'model': model, 'text': 'Groq key is not set (GROQ_API_KEY)'}
+        return {'state': 'ready', 'model': model, 'text': f'Groq AI ready ({model})'}
     if not conf.ollama_enabled():
         return {'state': 'off', 'model': model, 'text': 'Ollama is switched off'}
     try:
@@ -169,26 +231,50 @@ def _clean_points(value, limit_each=200, limit_count=6):
 # ─────────────────────────────────────────────
 # 1. Feedback summary
 # ─────────────────────────────────────────────
-SUMMARY_SYSTEM = (
-    "You summarise anonymous student comments about a teacher, for the teacher and the school administrator. "
-    "Use ONLY what the comments and the facts say. Never invent anything. Never guess who wrote a comment. "
-    "Never quote a comment word for word. Write in simple English, even if comments are in Filipino. "
-    "Each comment starts with a label in brackets: [positive], [neutral] or [negative]. Trust the facts for counts. "
-    "Use only numbers that appear in the facts. Do not calculate percentages or new numbers. "
-    "The summary must have 5 to 7 sentences: (1) the general mood with the comment counts, "
-    "(2) the overall score and how it changed, if the facts give it, (3) what students liked, "
-    "(4) what students want improved, (5) how this fits the strongest and weakest categories, if the facts give them, "
-    "and (6) one closing sentence with a practical next step. Skip a part when the facts have nothing for it. "
-    "Answer with JSON only, in this exact shape: "
-    '{"summary": "5 to 7 sentences", "positive_points": ["..."], "negative_points": ["..."]}. '
-    "positive_points are things students liked. negative_points are things students want improved. "
-    "Each point is one short sentence. Use an empty list when there is nothing for it."
-)
+def _summary_system(n_comments):
+    """The instructions for the summary. Few comments -> a short summary (we never pad it)."""
+    if conf.summary_language() == 'tagalog':
+        language = ("Write the summary and the points in simple, natural Filipino (Tagalog). "
+                    "Everyday school words such as 'score' may stay in English. ")
+    else:
+        language = "Write in simple English, even if comments are in Filipino. "
+    if n_comments >= 5:
+        shape = ("The summary must have 5 to 7 sentences: (1) the general mood with the comment counts, "
+                 "(2) the overall score and how it changed, if the facts give it, (3) what students liked, "
+                 "(4) what students want improved, (5) how this fits the strongest and weakest categories, if the facts give them, "
+                 "and (6) one closing sentence with a practical next step. Skip a part when the facts have nothing for it. ")
+    else:
+        shape = ("There are only a few comments, so the summary must have 2 or 3 sentences: "
+                 "the general mood with the comment counts, what students liked or want improved, "
+                 "and one practical next step. Say only what the comments say. Do not add anything to make it longer. ")
+    return (
+        "You summarise anonymous student comments about a teacher, for the teacher and the school administrator. "
+        "Use ONLY what the comments and the facts say. Never invent anything. Never guess who wrote a comment. "
+        "Never quote a comment word for word. "
+        "Comments may be written in English, in Filipino (Tagalog), or in a mix of both (Taglish). "
+        "Understand all of them. "
+        + language +
+        "Each comment starts with a label in brackets: [positive], [neutral] or [negative]. Trust the facts for counts. "
+        "Use only numbers that appear in the facts. Do not calculate percentages or new numbers. "
+        + shape +
+        "Answer with JSON only, in this exact shape: "
+        '{"summary": "the summary", "positive_points": ["..."], "negative_points": ["..."]}. '
+        "positive_points are things students liked. negative_points are things students want improved. "
+        "Each point is one short sentence. Use an empty list when there is nothing for it."
+    )
+
+
+SUMMARY_SYSTEM = _summary_system(10)        # kept for anything that still imports it
 
 MAX_COMMENTS = 80
+GROQ_MAX_COMMENTS = 50          # a web service has a limit on tokens per minute, so send fewer
 MAX_COMMENT_CHARS = 300
 MIN_SENTENCES = 4
 SUMMARY_LIMIT = 1600
+
+
+def _max_comments():
+    return GROQ_MAX_COMMENTS if conf.text_provider() == 'groq' else MAX_COMMENTS
 
 
 def _pick_comments(comments, labels):
@@ -200,10 +286,11 @@ def _pick_comments(comments, labels):
             label = labels[i] if labels is not None and i < len(labels) else None
             unique[text] = label
     items = list(unique.items())
-    if len(items) > MAX_COMMENTS:
-        # Not "the first 80 in alphabetical order": pick by a stable hash so every letter has a chance.
+    limit = _max_comments()
+    if len(items) > limit:
+        # Not "the first N in alphabetical order": pick by a stable hash so every letter has a chance.
         items.sort(key=lambda kv: hashlib.md5(kv[0].encode('utf-8')).hexdigest())
-        items = items[:MAX_COMMENTS]
+        items = items[:limit]
     items.sort(key=lambda kv: kv[0])
     return items
 
@@ -244,16 +331,16 @@ def _check_text(text, facts, cleaned):
         raise OllamaRejected("The AI text had a link or e-mail, so it was rejected.")
 
 
-def _summary_once(prompt, facts, cleaned):
-    data = _parse_json(generate(prompt, system=SUMMARY_SYSTEM, as_json=True, max_tokens=900))
+def _summary_once(prompt, facts, cleaned, system, min_sentences):
+    data = _parse_json(generate(prompt, system=system, as_json=True, max_tokens=900))
 
     summary = _clean_text(data.get('summary', ''), SUMMARY_LIMIT)
     positive = _clean_points(data.get('positive_points'))
     negative = _clean_points(data.get('negative_points'))
-    if len(summary) < 40:
+    if len(summary) < 25:
         raise OllamaRejected("The AI summary was empty or too short.")
-    if len(re.findall(r'[.!?](?:\s|$)', summary)) < MIN_SENTENCES:
-        raise OllamaRejected(f"The AI summary had fewer than {MIN_SENTENCES} sentences.")
+    if len(re.findall(r'[.!?](?:\s|$)', summary)) < min_sentences:
+        raise OllamaRejected(f"The AI summary had fewer than {min_sentences} sentences.")
     if _contradicts_counts(summary, facts):
         raise OllamaRejected("The AI summary described the mood the opposite way from the real counts.")
 
@@ -283,10 +370,12 @@ def summarize_comments(comments, facts, labels=None):
         "Write the JSON now."
     )
 
+    system = _summary_system(len(items))
+    min_sentences = MIN_SENTENCES if len(items) >= 5 else 2
     last_error = None
     for _attempt in range(2):                 # one retry, only for quality failures
         try:
-            return _summary_once(prompt, facts, cleaned)
+            return _summary_once(prompt, facts, cleaned, system, min_sentences)
         except OllamaRejected as exc:
             last_error = exc
     raise last_error

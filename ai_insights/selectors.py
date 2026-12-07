@@ -910,7 +910,7 @@ def generate_panel(selected_period_id=None):
 
 FEEDBACK_PAGE_SIZE = 10
 TONES = {'negative': 'Mostly negative', 'positive': 'Mostly positive'}
-SOURCES = {'ollama': 'AI-written (Ollama)', 'rule': 'Rule-based'}
+SOURCES = {'ollama': 'AI-written', 'rule': 'Rule-based'}
 
 
 def _choice(value, allowed):

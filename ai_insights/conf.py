@@ -12,6 +12,11 @@
 #   GEMINI_MODEL          optional: which Gemini model to use (see DEFAULT_GEMINI_MODEL below)
 #   GROQ_API_KEY          the Groq key (when the provider is groq)
 #   GROQ_MODEL            optional: which Groq model to use (see DEFAULT_GROQ_MODEL below)
+#   AI_TEXT_PROVIDER      who WRITES the summaries: ollama or groq (see text_provider() below)
+#   GROQ_TEXT_MODEL       optional: a different Groq model for writing (default: GROQ_MODEL)
+#   AI_SUMMARY_LANGUAGE   optional: english (default) or tagalog, for the comment summary text
+#   AI_MIN_COMMENTS       optional: fewest usable comments for a summary (default 3)
+#   AI_MIN_FEEDBACK_RESPONSES  optional: fewest student responses for a comment summary (default 3)
 #   AI_SENTIMENT_ENABLED  optional: set to false to skip the AI and keep the saved comment results
 # The number rules at the top (MIN_RESPONSES ...) are changed here in this file.
 
@@ -24,9 +29,22 @@ def _get(name, default):
     return getattr(settings, name, default)
 
 
+def _int_env(name, default, minimum=1):
+    # A whole number from an environment variable. A missing or bad value gives the default.
+    try:
+        value = int(os.environ.get(name, '').strip() or default)
+    except ValueError:
+        value = default
+    return max(minimum, value)
+
+
 # --- Privacy / data rules (same idea as MIN_RESPONSES in users/views.py) ---
 MIN_RESPONSES = 3          # fewer student responses than this -> nothing about comments is shown
-MIN_COMMENTS = 3           # fewer usable comments than this -> no sentiment summary is shown
+MIN_COMMENTS = _int_env('AI_MIN_COMMENTS', 3)   # fewer usable comments than this -> no summary is shown
+# Fewer student responses than this -> the comment summary stays hidden (anonymity). This is only for
+# the comment summary. The forecast keeps using MIN_RESPONSES above. Set AI_MIN_FEEDBACK_RESPONSES=1
+# on the server to summarise even a single response (a teacher could then guess who wrote it).
+MIN_FEEDBACK_RESPONSES = _int_env('AI_MIN_FEEDBACK_RESPONSES', 3)
 MIN_THEME_MENTIONS = 2     # a theme must come from at least this many comments
 
 # --- Forecast rules ---
@@ -111,11 +129,32 @@ def sentiment_note():
     )
 
 
+def text_provider():
+    # Who WRITES the summaries and advice (the labels come from sentiment_provider() above).
+    #   "ollama": a local Ollama server (your laptop).  "groq": the Groq web service (Render).
+    # If AI_TEXT_PROVIDER is not set, Groq is used when Groq labels the comments and its key is set.
+    chosen = os.environ.get('AI_TEXT_PROVIDER', '').strip().lower()
+    if chosen in ('ollama', 'groq'):
+        return chosen
+    return 'groq' if sentiment_provider() == 'groq' and groq_api_key() else 'ollama'
+
+
+def summary_language():
+    # Language of the AI-written comment summary. Comments are understood in English, Filipino
+    # (Tagalog) and Taglish whatever this is set to.
+    return 'tagalog' if os.environ.get('AI_SUMMARY_LANGUAGE', '').strip().lower() in ('tagalog', 'filipino', 'fil') else 'english'
+
+
 def ollama_url():
     return _get('AI_OLLAMA_URL', 'http://localhost:11434')
 
 
 def ollama_model():
+    # The name of the model that WRITES text. Kept as "ollama_model" so other files need no change,
+    # but it is the Groq model when text_provider() is "groq".
+    if text_provider() == 'groq':
+        return (os.environ.get('GROQ_TEXT_MODEL', '').strip() or os.environ.get('GROQ_MODEL', '').strip()
+                or _get('AI_GROQ_MODEL', DEFAULT_GROQ_MODEL))
     return _get('AI_OLLAMA_MODEL', 'llama3.2')
 
 
@@ -124,4 +163,5 @@ def ollama_timeout():
 
 
 def ollama_enabled():
-    return _get('AI_OLLAMA_ENABLED', True)
+    # Groq has no on/off switch here: it works when its key is set (see ollama.status()).
+    return True if text_provider() == 'groq' else _get('AI_OLLAMA_ENABLED', True)

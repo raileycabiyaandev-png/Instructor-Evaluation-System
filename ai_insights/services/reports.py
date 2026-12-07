@@ -335,7 +335,7 @@ def analytics_report(filters, level='school'):
     sections.append({'heading': 'Executive Summary', 'text': ' '.join(lines), 'kpis': kpis, 'bullets': findings,
                      'headers': ['Item', 'Value'], 'rows': [
         ['Evaluations in all periods shown', stats['total_evaluations']],
-    ] + ([['AI summary (' + ('Ollama' if insight.summary_source == 'ollama' else 'rules') + ')', insight.summary_text]] if insight else [])})
+    ] + ([['AI summary (' + ('AI' if insight.summary_source == 'ollama' else 'rules') + ')', insight.summary_text]] if insight else [])})
 
     if all_mode and scope_periods:
         def _count(x):
@@ -451,7 +451,7 @@ def analytics_report(filters, level='school'):
                  'No comment summary is available (not generated yet, or too few comments to protect students).'),
         'headers': ['Instructor', 'Comments analysed', 'Positive', 'Neutral', 'Negative', 'Written by', 'Summary'] if items else [],
         'rows': [[v['name'], v['row'].n_analyzed, v['row'].positive, v['row'].neutral, v['row'].negative,
-                  'AI (Ollama)' if v['ai'] else 'Rules', v['row'].summary_text] for v in items]})
+                  'AI' if v['ai'] else 'Rules', v['row'].summary_text] for v in items]})
 
     strengths = [['School', x['text'], 'AI' if x['source'] == 'ollama' else 'Rules'] for x in (insight.strengths if insight else [])]
     weaknesses = [['School', x['text'], 'AI' if x['source'] == 'ollama' else 'Rules'] for x in (insight.weaknesses if insight else [])]
@@ -501,7 +501,7 @@ def analytics_report(filters, level='school'):
         ['AI analysis', 'Not generated yet for this period.' if state['key'] == 'not_generated' else
                         ('The last analysis failed.' if state['key'] == 'failed' else
                          ('New evaluations came in after the last analysis.' if state.get('stale') else 'Up to date.'))],
-        ['AI text', 'Summaries and suggestions are written by a local AI (Ollama) or by plain rules, from the scores and comment themes above. Each item is labelled.'],
+        ['AI text', 'Summaries and suggestions are written by an AI (Groq, or a local Ollama) or by plain rules, from the scores and comment themes above. Each item is labelled.'],
     ]
     sections.append({'heading': 'Data Limitations', 'text': '', 'headers': ['Topic', 'Note'], 'rows': limits})
 

@@ -1,0 +1,12 @@
+Hello {{ student_name }},
+
+The evaluation period "{{ period_name }}" has started. Please evaluate each of your instructors.
+{% if start_date %}
+Starts: {{ start_date|date:"F j, Y" }}{% endif %}{% if end_date %}
+Ends:   {{ end_date|date:"F j, Y" }}{% endif %}
+
+Scan your instructor's QR code or log in to submit your evaluation. Your written feedback stays anonymous.
+{% if site_url %}
+{{ site_url }}{% endif %}
+
+This is an automatic message. Please do not reply.

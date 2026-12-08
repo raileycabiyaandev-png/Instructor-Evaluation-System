@@ -30,6 +30,7 @@ from django.core.exceptions import ValidationError
 from academics.utils import get_open_period, subjects_taught_to_student
 from . import scoring, submission
 from .questionnaire_data import CATEGORIES, LIKERT
+from notifications.views import send_and_flash
 
 def no_cache(view_func): # prevent caching 
     def wrapper(request, *args, **kwargs):
@@ -188,6 +189,7 @@ def manage_evaluations(request):
                     request,
                     "Evaluation period created and started automatically."
                 )
+                send_and_flash(request, period)  
             else:
                 messages.success(
                     request,
@@ -215,11 +217,13 @@ def manage_evaluations(request):
     })
 
 
-# Toggle on and Off
 @login_required
 @no_cache
 @admin_required
 def toggle_active(request, pk):
+    # Only the switch form (POST) may change a period. A pasted link (GET) does nothing.
+    if request.method != 'POST':
+        return redirect('manage_evaluations')
 
     period = get_object_or_404(EvaluationPeriod, pk=pk)
 
@@ -228,6 +232,7 @@ def toggle_active(request, pk):
         period.save()
     else:
         set_active_period(period)
+        send_and_flash(request, period)   # email the eligible students
 
     return redirect('manage_evaluations')
 
@@ -250,6 +255,7 @@ def safe_rating(value):
 def update_evaluation(request, pk):
 
     period = get_object_or_404(EvaluationPeriod, pk=pk)
+    was_active = period.is_active
 
     if request.method == 'POST':
         form = EvaluationPeriodForm(request.POST, instance=period)
@@ -260,11 +266,13 @@ def update_evaluation(request, pk):
             if updated.is_active:
                 # Admin switched it on: make it the only active period
                 set_active_period(updated)
+                started = True
             else:
-                # Draft: start it automatically if today is inside its dates
-                start_if_current(updated)
+                started = start_if_current(updated)
 
             messages.success(request, "Evaluation updated successfully.")
+            if started and not was_active:    
+                send_and_flash(request, updated)
             return redirect('manage_evaluations')
     else:
         form = EvaluationPeriodForm(instance=period)

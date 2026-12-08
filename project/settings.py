@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     'evaluation',
     'academics',
     'ai_insights',
+    'notifications',
 
     "django_extensions",
     'django.contrib.admin',
@@ -167,6 +168,20 @@ SITE_URL = os.environ.get(
     "SITE_URL",
     "http://127.0.0.1:8000"
 ).rstrip("/")
+
+# Brevo email (real values go in .env / Render Environment)
+BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
+BREVO_SENDER_EMAIL = os.environ.get("BREVO_SENDER_EMAIL", "")
+BREVO_SENDER_NAME = os.environ.get("BREVO_SENDER_NAME", "AI Teacher Evaluation System")
+BREVO_SANDBOX = os.environ.get("BREVO_SANDBOX", "False") == "True"
+NOTIFY_TIME_BUDGET_SECONDS = 20
+
+EMAIL_PROVIDER = os.environ.get("EMAIL_PROVIDER", "mailjet")
+MAILJET_API_KEY = os.environ.get("MAILJET_API_KEY", "")
+MAILJET_SECRET_KEY = os.environ.get("MAILJET_SECRET_KEY", "")
+MAILJET_SENDER_EMAIL = os.environ.get("MAILJET_SENDER_EMAIL", "")
+MAILJET_SENDER_NAME = os.environ.get("MAILJET_SENDER_NAME", "AI Teacher Evaluation System")
+MAILJET_SANDBOX = os.environ.get("MAILJET_SANDBOX", "False") == "True"
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')

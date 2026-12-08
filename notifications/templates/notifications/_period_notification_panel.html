@@ -1,0 +1,45 @@
+{% comment %}
+  One table cell for templates/evaluation/manage_evaluations.html (inside the period loop):
+      {% include "notifications/_period_notification_panel.html" with period=p %}
+  Styles: static/notifications/css/notify_panel.css
+{% endcomment %}
+{% load notification_tags %}
+{% notification_summary period as s %}
+<td class="notify-cell">
+  <div class="notify-wrap">
+
+    {% if s.total %}
+      <div class="notify-progress-row">
+        <span class="notify-count"><strong>{{ s.sent }}</strong> / {{ s.total }} notified</span>
+      </div>
+      <div class="notify-progress" role="progressbar" aria-valuenow="{{ s.percent }}" aria-valuemin="0" aria-valuemax="100"
+           aria-label="{{ s.sent }} of {{ s.total }} students notified">
+        <span class="notify-progress__bar{% if not s.problems %} is-done{% endif %}" style="width: {{ s.percent }}%"></span>
+      </div>
+      {% if s.problems %}
+        <span class="notify-alert"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> {{ s.problems }} need{{ s.problems|pluralize:"s," }} attention</span>
+      {% else %}
+        <span class="notify-ok"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> All notified</span>
+      {% endif %}
+    {% else %}
+      <span class="notify-muted"><i class="bi bi-envelope" aria-hidden="true"></i> No emails sent yet</span>
+    {% endif %}
+
+    <div class="notify-actions">
+      {% if s.total %}
+        <a href="{% url 'notifications:period_email_report' period.pk %}" class="notify-link">View report</a>
+      {% endif %}
+      {% if period.is_active and s.problems or period.is_active and not s.total %}
+        <form method="post" action="{% url 'notifications:send_period_notifications' period.pk %}" class="notify-form"
+              onsubmit="var b=this.querySelector('button'); b.disabled=true; b.lastElementChild.textContent='Sending...';">
+          {% csrf_token %}
+          <button type="submit" class="notify-btn">
+            <i class="bi bi-send" aria-hidden="true"></i>
+            <span>{% if s.total %}Retry{% else %}Send emails{% endif %}</span>
+          </button>
+        </form>
+      {% endif %}
+    </div>
+
+  </div>
+</td>

@@ -26,6 +26,7 @@ urlpatterns = [
     path('evaluation/', include('evaluation.urls')),
     path('academics/', include('academics.urls')),
     path('ai/', include('ai_insights.urls')),
+    path("notifications/", include("notifications.urls")),
 ]
 
 if settings.DEBUG:

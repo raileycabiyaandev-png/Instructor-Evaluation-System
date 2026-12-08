@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'users/css/admin_common.css' %}">
 <link rel="stylesheet" href="{% static 'evaluation/css/manage_evaluations.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'notifications/css/notify_panel.css' %}?v=2">
 {% endblock %}
 
 {% block page_title %}Manage Evaluation Periods{% endblock %}
@@ -59,6 +60,7 @@
                         <th scope="col">Period</th>
                         <th scope="col">Schedule</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Email</th>
                         <th scope="col" class="actions-col">Actions</th>
                     </tr>
                 </thead>
@@ -89,6 +91,8 @@
                             <span class="badge badge-off status-badge"><i class="bi bi-circle" aria-hidden="true"></i> Draft</span>
                             {% endif %}
                         </td>
+
+                        {% include "notifications/_period_notification_panel.html" with period=p %}
 
                         <td class="cell-actions">
                             <div class="row-actions">

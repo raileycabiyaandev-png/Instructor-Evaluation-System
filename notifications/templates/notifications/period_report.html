@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Email Report | AI Teacher Evaluation System{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'users/css/admin_common.css' %}">
+<link rel="stylesheet" href="{% static 'notifications/css/notify_panel.css' %}?v=2">
+{% endblock %}
+
+{% block page_title %}Email Delivery Report{% endblock %}
+
+{% block content %}
+<div class="admin-page nrep">
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert {% if 'error' in message.tags %}alert-error{% else %}alert-success{% endif %}" role="{% if 'error' in message.tags %}alert{% else %}status{% endif %}">
+        <i class="bi {% if 'error' in message.tags %}bi-exclamation-circle-fill{% else %}bi-check-circle-fill{% endif %}" aria-hidden="true"></i>
+        <span>{{ message }}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Header: which period + main actions -->
+    <div class="nrep-head">
+        <div>
+            <a href="{% url 'manage_evaluations' %}" class="notify-link nrep-back">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Evaluation Periods
+            </a>
+            <h2 class="nrep-title">{{ period_label }}</h2>
+            <p class="nrep-sub">
+                {{ period.start_date|date:"M d, Y" }} to {{ period.end_date|date:"M d, Y" }} &middot;
+                {% if period.is_active %}Active{% else %}Not active{% endif %}
+            </p>
+        </div>
+        {% if period.is_active and needs_attention %}
+        <form method="post" action="{% url 'notifications:send_period_notifications' period.pk %}" class="notify-form"
+              onsubmit="var b=this.querySelector('button'); b.disabled=true; b.lastElementChild.textContent='Sending...';">
+            {% csrf_token %}
+            <input type="hidden" name="return_to" value="report">
+            <button type="submit" class="notify-btn notify-btn--solid">
+                <i class="bi bi-send" aria-hidden="true"></i>
+                <span>Retry {{ needs_attention }} student{{ needs_attention|pluralize }}</span>
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <!-- Summary tiles -->
+    <div class="nrep-stats">
+        <div class="nrep-stat">
+            <span class="nrep-stat__label">Notified</span>
+            <span class="nrep-stat__value">{{ report.counts.sent }}<small> / {{ report.total }}</small></span>
+            <div class="notify-progress"><span class="notify-progress__bar{% if not needs_attention %} is-done{% endif %}" style="width: {{ percent }}%"></span></div>
+        </div>
+        <div class="nrep-stat nrep-stat--invalid">
+            <span class="nrep-stat__label">Invalid email</span>
+            <span class="nrep-stat__value">{{ report.counts.invalid }}</span>
+            <span class="nrep-stat__hint">Fix in User Management</span>
+        </div>
+        <div class="nrep-stat nrep-stat--failed">
+            <span class="nrep-stat__label">Failed</span>
+            <span class="nrep-stat__value">{{ report.counts.failed }}</span>
+            <span class="nrep-stat__hint">Retry usually fixes it</span>
+        </div>
+        <div class="nrep-stat nrep-stat--waiting">
+            <span class="nrep-stat__label">Not sent yet</span>
+            <span class="nrep-stat__value">{{ report.counts.waiting }}</span>
+            <span class="nrep-stat__hint">Includes new students</span>
+        </div>
+    </div>
+
+    <!-- Student list -->
+    <section class="card" aria-labelledby="nrepListTitle">
+        <div class="card-head">
+            <div class="card-title">
+                <span class="card-icon"><i class="bi bi-envelope-paper" aria-hidden="true"></i></span>
+                <div>
+                    <h3 id="nrepListTitle">Students</h3>
+                    <p class="card-sub">Problems are listed first. Each student receives the email only once.</p>
+                </div>
+            </div>
+        </div>
+
+        <nav class="nrep-tabs" aria-label="Filter by status">
+            {% for key, label, count in tabs %}
+            <a href="?status={{ key }}" class="nrep-tab{% if key == current %} is-active{% endif %}"
+               {% if key == current %}aria-current="page"{% endif %}>
+                {{ label }} <span class="nrep-tab__count">{{ count }}</span>
+            </a>
+            {% endfor %}
+        </nav>
+
+        {% if rows %}
+        <div class="table-wrap">
+            <table class="data-table nrep-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Student</th>
+                        <th scope="col">Email</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr>
+                        <td>
+                            <div class="nrep-name">{{ r.name }}</div>
+                            <div class="nrep-muted">{{ r.section }}</div>
+                        </td>
+                        <td class="nrep-email">{{ r.email|default:"—" }}</td>
+                        <td>
+                            <span class="notify-status notify-status--{{ r.group }}">{{ r.label }}</span>
+                        </td>
+                        <td>
+                            {% if r.group == "sent" %}
+                                <span class="nrep-muted">Sent {{ r.when|date:"M d, Y g:i A" }}</span>
+                            {% else %}
+                                {% if r.reason %}<div class="nrep-reason">{{ r.reason }}</div>{% endif %}
+                                <div class="nrep-action">{{ r.action }}</div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <h3>{% if report.total %}No students in this group{% else %}No emails sent for this period yet{% endif %}</h3>
+        </div>
+        {% endif %}
+    </section>
+
+</div>
+{% endblock %}
